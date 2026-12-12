@@ -99,7 +99,7 @@ class AirPingViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
 
-    // ── Hackathon demo SOS: a mesh message to admin123, which posts it to the dashboard ──
+    // ── Hackathon demo SOS: a mesh message to the organizer (Festival HQ), which posts it to the dashboard ──
 
     data class DemoSos(val at: Long, val category: SosCategory)
 

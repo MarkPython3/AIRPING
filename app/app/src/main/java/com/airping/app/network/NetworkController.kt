@@ -96,8 +96,12 @@ class NetworkController(
         if (!hasOutgoingSlot()) return
         val connected = links.values.map { it.name }.toSet()
         val nearby = candidates.visible(links.keys, slotAvailable = true).filter { it.canConnect }
-        val pick = nearby.firstOrNull { SosDemo.isAdmin(it.name) && it.name !in connected }
-            ?: nearby.firstOrNull { it.name !in connected }
+        // Only one side of a pair dials: the phone whose name sorts first (the organizer always
+        // dials). Both dialing at once is what fails with Nearby 8012. The other side just accepts.
+        val me = activeProfile?.username ?: return
+        val mine = SosDemo.isAdmin(me)
+        val pick = nearby.filter { it.name !in connected && (mine || (!SosDemo.isAdmin(it.name) && me < it.name)) }
+            .let { list -> list.firstOrNull { SosDemo.isAdmin(it.name) } ?: list.firstOrNull() }
             ?: return
         requestCandidate(pick.endpointId, suggested = true)
     }
@@ -203,7 +207,7 @@ class NetworkController(
             }
         }
         // Demo: join the mesh by yourself. Every couple of seconds dial a phone nearby, the
-        // organizer (admin123) first. The random spacing keeps two phones from dialing each
+        // organizer (Festival HQ) first. The random spacing keeps two phones from dialing each
         // other at the same instant; failed attempts back off through the candidate cooldown.
         scope.launch {
             while (activeProfile != null && session == generation) {

@@ -61,7 +61,10 @@ export function useSos() {
 
     function publish() {
       const now = Date.now();
-      const meshList = [...mesh.current.values()].filter((item) => item.expiresAt > now || !activeOf(item));
+      // Open alerts until they expire; stopped or resolved ones stay listed for 10 minutes,
+      // so rehearsals from earlier don't clutter the demo.
+      const meshList = [...mesh.current.values()].filter((item) =>
+        activeOf(item) ? item.expiresAt > now : item.createdAt > now - 10 * 60_000);
       const list = [...server, ...meshList].sort((a, b) =>
         Number(!activeOf(a)) - Number(!activeOf(b)) || b.receivedAt - a.receivedAt);
       setCounts({

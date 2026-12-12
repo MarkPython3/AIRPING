@@ -192,7 +192,7 @@ internal fun SosScreen(
     }
 }
 
-/** The organizer phone (admin123): every SOS that reached it, and whether it's on the dashboard. */
+/** The organizer phone (Festival HQ): every SOS that reached it, and whether it's on the dashboard. */
 @Composable
 private fun OrganizerInbox(model: AirPingViewModel) {
     val air = Air.colors
