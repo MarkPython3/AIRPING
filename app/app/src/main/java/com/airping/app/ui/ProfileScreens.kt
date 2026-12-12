@@ -29,12 +29,13 @@ import com.airping.app.network.PermissionStatus
 import com.airping.app.protocol.MessageCodec
 
 @Composable
-internal fun ProfileSetup(save: (String) -> Unit, storageError: String?) {
+internal fun ProfileSetup(save: (String) -> Unit, storageError: String?, openSos: () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         PageTitle("AirPing", "No signal. No problem.")
+        TextButton(onClick = openSos) { Text("Emergency SOS") }
         Panel {
             GroupTitle("Choose a username")
             Text("People nearby will see this name when they find your device.")
@@ -50,7 +51,8 @@ internal fun SettingsScreen(
     permissions: List<PermissionStatus>,
     error: String?,
     save: (String) -> Unit,
-    openSettings: () -> Unit
+    openSettings: () -> Unit,
+    openSos: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -73,8 +75,12 @@ internal fun SettingsScreen(
             TextButton(onClick = openSettings) { Text("Open Android app settings") }
         }
         Panel {
+            GroupTitle("Emergency SOS")
+            TextButton(onClick = openSos) { Text("Open SOS and gateway settings") }
+        }
+        Panel {
             GroupTitle("About offline chat")
-            Text("Conversation history is stored on this device. Nearby verifies connections with a code. AirPing has no app-level end-to-end encryption.")
+            Text("Conversation history is stored on this device. Nearby verifies connections with a code. Chat messages can be read by devices that relay them.")
         }
     }
 }

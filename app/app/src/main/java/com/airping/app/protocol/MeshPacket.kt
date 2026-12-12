@@ -3,10 +3,18 @@ package com.airping.app.protocol
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CharacterCodingException
+import java.security.MessageDigest
+import java.util.Base64
 import java.util.UUID
 
-enum class MeshType(val code: Int) { HELLO(1), DIRECT_MESSAGE(2), ACKNOWLEDGEMENT(3) }
-enum class MeshPriority(val code: Int) { NORMAL(0), HIGH(1) }
+enum class MeshType(val code: Int) {
+    HELLO(1), DIRECT_MESSAGE(2), ACKNOWLEDGEMENT(3),
+    SOS_ALERT(8), SOS_GATEWAY_ACK(9), SOS_BACKEND_ACK(10), SOS_OPERATOR_ACK(11),
+    SOS_STATUS_UPDATE(12), SOS_CANCEL(13), SOS_CONFIRM(14);
+
+    val isSos: Boolean get() = code >= 8
+}
+enum class MeshPriority(val code: Int) { NORMAL(0), HIGH(1), CRITICAL(2) }
 
 /** The envelope is platform-neutral. Only a transmitting node increments hopCount. */
 data class MeshPacket(
@@ -22,7 +30,13 @@ data class MeshPacket(
     val acknowledgement: UUID? = null,
     val payload: String = ""
 ) {
-    val key: String get() = meshKey(type, sender, id, recipient)
+    val key: String by lazy {
+        val address = meshKey(type, sender, id, recipient)
+        if (!type.isSos) return@lazy address
+        val immutable = checkNotNull(MeshCodec.encode(copy(hopCount = 0)))
+        val digest = MessageDigest.getInstance("SHA-256").digest(immutable)
+        address + ":" + Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+    }
 }
 
 internal fun meshKey(type: MeshType, sender: UUID, id: UUID, recipient: UUID): String =
@@ -113,6 +127,12 @@ object MeshCodec {
         if (packet.recipient == NIL || packet.maxHops !in 1..MAX_HOPS ||
             packet.hopCount !in 0..packet.maxHops
         ) return false
+        if (packet.type.isSos) {
+            return packet.priority == MeshPriority.CRITICAL && packet.acknowledgement != null &&
+                packet.acknowledgement != NIL && packet.payload.length in 32..3500 &&
+                packet.payload.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "-_" }
+        }
+        if (packet.priority == MeshPriority.CRITICAL) return false
         return if (packet.type == MeshType.DIRECT_MESSAGE) {
             packet.acknowledgement == null && packet.payload.isNotBlank()
         } else {

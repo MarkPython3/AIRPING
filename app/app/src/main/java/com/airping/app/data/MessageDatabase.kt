@@ -17,6 +17,9 @@ import androidx.room.RoomDatabase
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.airping.app.sos.GatewaySos
+import com.airping.app.sos.ParticipantSos
+import com.airping.app.sos.SosDao
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "peers")
@@ -113,10 +116,14 @@ interface MessageDao {
     suspend fun failPending(peerId: String? = null, id: String? = null): Int
 }
 
-@Database(entities = [StoredPeer::class, StoredMessage::class, StoredMeshPacket::class], version = 2)
+@Database(
+    entities = [StoredPeer::class, StoredMessage::class, StoredMeshPacket::class, ParticipantSos::class, GatewaySos::class],
+    version = 3
+)
 abstract class MessageDatabase : RoomDatabase() {
     abstract fun messages(): MessageDao
     abstract fun mesh(): MeshDao
+    abstract fun sos(): SosDao
 
     companion object {
         internal val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -133,12 +140,35 @@ abstract class MessageDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE sos_participant (
+                        id TEXT NOT NULL PRIMARY KEY, createdAt INTEGER NOT NULL, expiresAt INTEGER NOT NULL,
+                        alert TEXT NOT NULL, gatewayId TEXT, state TEXT NOT NULL, backendRevision INTEGER NOT NULL,
+                        acknowledgedAt INTEGER, cancelAt INTEGER, cancelDelivered INTEGER NOT NULL,
+                        cancelReviewed INTEGER NOT NULL, requestKey TEXT, cancelKey TEXT, confirmationKey TEXT
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    CREATE TABLE sos_gateway (
+                        id TEXT NOT NULL PRIMARY KEY, receivedAt INTEGER NOT NULL, alert TEXT NOT NULL,
+                        requestRevision INTEGER NOT NULL, uploadedRevision INTEGER NOT NULL,
+                        backendRevision INTEGER NOT NULL, reportedRevision INTEGER NOT NULL, snapshot TEXT,
+                        deliveredRevision INTEGER NOT NULL, replyKey TEXT, replyRevision INTEGER NOT NULL,
+                        replyRequestRevision INTEGER NOT NULL, replyExpiresAt INTEGER NOT NULL,
+                        nextUploadAt INTEGER NOT NULL, uploadFailures INTEGER NOT NULL
+                    )
+                """.trimIndent())
+            }
+        }
+
         @Volatile private var instance: MessageDatabase? = null
 
         fun get(context: Context): MessageDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, MessageDatabase::class.java, "airping_messages.db"
-            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
         }
     }
 }

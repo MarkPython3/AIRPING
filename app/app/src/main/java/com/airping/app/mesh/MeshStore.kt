@@ -5,7 +5,7 @@ import java.util.UUID
 
 /** Separate capacity for locally originated traffic and locally owed receipts. */
 enum class QueueKind(val capacity: Int) {
-    LOCAL(64), RELAY_TEXT(128), FINAL_ACK(128), RELAY_ACK(128)
+    LOCAL(64), RELAY_TEXT(128), FINAL_ACK(128), RELAY_ACK(128), SOS_LOCAL(64), SOS_RELAY(96)
 }
 
 enum class ChatDelivery { QUEUED, FORWARDED, DELIVERED, EXPIRED, FAILED, RECEIVED }

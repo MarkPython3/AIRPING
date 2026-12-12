@@ -10,16 +10,3 @@ export interface Person {
   lng: number;
   status: PersonStatus;
 }
-
-export type SosStatus = "active" | "resolved";
-
-export interface SosRequest {
-  id: string; // ex. "sos-1734000000000"
-  personId: string;
-  lat: number;
-  lng: number;
-  message: string;
-  status: SosStatus;
-  createdAt: number; // timestamp ms
-  resolvedAt?: number;
-}

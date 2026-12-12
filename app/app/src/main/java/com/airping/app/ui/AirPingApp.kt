@@ -37,7 +37,7 @@ import com.airping.app.network.LinkPhase
 import com.airping.app.network.NearbyPermissions
 
 private enum class Section(val label: String) {
-    NEARBY("Nearby"), CHATS("Chats"), DIAGNOSTICS("Network"), SETTINGS("Settings")
+    NEARBY("Nearby"), CHATS("Chats"), DIAGNOSTICS("Network"), SOS("SOS"), SETTINGS("Settings")
 }
 
 @Composable
@@ -83,7 +83,7 @@ fun AirPingApp(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (hasName && activeChat == null) {
+            if (activeChat == null && (hasName || (me != null && section == Section.SOS))) {
                 BottomNavigation(section) { section = it }
             }
         }
@@ -93,7 +93,13 @@ fun AirPingApp(
                 me == null -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(storageError ?: "Opening AirPing…")
                 }
-                !hasName -> ProfileSetup(model::setName, storageError)
+                section == Section.SOS -> SosScreen(
+                    model,
+                    hasName = hasName,
+                    permissionsMissing = missing.isNotEmpty(),
+                    openNearby = { section = Section.NEARBY }
+                )
+                !hasName -> ProfileSetup(model::setName, storageError) { section = Section.SOS }
                 activeChat != null -> ChatScreen(
                     model, activeChat, chatName,
                     network.links.any { it.peerId == activeChat && it.phase == LinkPhase.CONNECTED },
@@ -106,8 +112,10 @@ fun AirPingApp(
                     )
                     Section.CHATS -> ConversationsScreen(model, openChat) { section = Section.NEARBY }
                     Section.DIAGNOSTICS -> DiagnosticsScreen(me, network, permissions, radios)
+                    Section.SOS -> Unit
                     Section.SETTINGS -> SettingsScreen(
-                        me, permissions, storageError, model::setName, openAppSettings
+                        me, permissions, storageError, model::setName, openAppSettings,
+                        openSos = { section = Section.SOS }
                     )
                 }
             }

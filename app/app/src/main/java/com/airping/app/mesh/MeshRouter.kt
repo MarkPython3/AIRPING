@@ -38,7 +38,8 @@ class MeshRouter(
     private val store: MeshStore,
     private val now: () -> Long,
     private val retryTime: () -> Long,
-    private val nextId: () -> UUID = UUID::randomUUID
+    private val nextId: () -> UUID = UUID::randomUUID,
+    private val receiveSos: suspend (MeshPacket) -> ReceiveResult = { ReceiveResult.INVALID }
 ) {
     private data class Attempt(val count: Int, val nextTry: Long)
     private data class Candidate(
@@ -48,10 +49,11 @@ class MeshRouter(
         val alternate: Boolean
     )
     private val offeredReceipts = mutableMapOf<String, Long>()
-    private var nextExpiry: Long? = null
     private val links = linkedMapOf<UUID, MutableMap<String, Attempt>>()
     private var counters = MeshDiagnostics()
     private var nextPulseAt = Long.MIN_VALUE
+    private var nextSosWindow = Long.MIN_VALUE
+    private var finalSosFrames = 0
 
     fun connect(peer: UUID) {
         if (peer != self && peer != MeshCodec.NIL && links.size < MAX_NEIGHBORS) {
@@ -103,11 +105,13 @@ class MeshRouter(
             !MeshCodec.isCurrent(packet, time) ->
                 if (packet.expiresAt <= time) ReceiveResult.EXPIRED else ReceiveResult.INVALID
             packet.sender == self -> ReceiveResult.DUPLICATE
+            packet.recipient == self && packet.type.isSos && !allowFinalSos() -> ReceiveResult.QUEUE_FULL
             packet.recipient == self -> store.transaction {
                 when (packet.type) {
                     MeshType.DIRECT_MESSAGE -> receiveText(packet)
                     MeshType.ACKNOWLEDGEMENT -> receiveAcknowledgement(packet)
                     MeshType.HELLO -> ReceiveResult.INVALID
+                    else -> receiveSos(packet)
                 }
             }
             packet.hopCount == packet.maxHops -> ReceiveResult.HOP_LIMIT
@@ -129,14 +133,32 @@ class MeshRouter(
         return result
     }
 
+    private fun allowFinalSos(): Boolean {
+        val time = retryTime()
+        if (time >= nextSosWindow) {
+            nextSosWindow = time + 4_000L
+            finalSosFrames = 0
+        }
+        return finalSosFrames++ < 64
+    }
+
     private suspend fun queueRelay(neighbor: UUID, packet: MeshPacket): ReceiveResult {
         val previous = store.packet(packet.key)
         if (previous != null) {
             if (previous.copy(hopCount = packet.hopCount) != packet) return ReceiveResult.INVALID
             if (previous.hopCount <= packet.hopCount) return ReceiveResult.DUPLICATE
         }
-        val kind = if (packet.type == MeshType.DIRECT_MESSAGE) QueueKind.RELAY_TEXT else QueueKind.RELAY_ACK
-        if (previous == null && store.count(kind) >= kind.capacity) return ReceiveResult.QUEUE_FULL
+        val kind = when (packet.type) {
+            MeshType.DIRECT_MESSAGE -> QueueKind.RELAY_TEXT
+            MeshType.ACKNOWLEDGEMENT -> QueueKind.RELAY_ACK
+            else -> QueueKind.SOS_RELAY
+        }
+        if (previous == null) {
+            if (store.count(kind) >= kind.capacity) return ReceiveResult.QUEUE_FULL
+            if (kind == QueueKind.SOS_RELAY && store.pending().count {
+                    it.kind == kind && it.ingress == neighbor.toString()
+                } >= SOS_PER_INGRESS) return ReceiveResult.QUEUE_FULL
+        }
         savePacket(packet, kind, neighbor)
         if (previous != null) links.values.forEach { it.remove(packet.key) }
         return ReceiveResult.RELAY_QUEUED
@@ -203,8 +225,8 @@ class MeshRouter(
         val candidates = buildList {
             for (entry in entries) {
                 val attempts = when (entry.kind) {
-                    QueueKind.LOCAL, QueueKind.FINAL_ACK -> MAX_ATTEMPTS
-                    QueueKind.RELAY_TEXT, QueueKind.RELAY_ACK -> MAX_RELAY_ATTEMPTS
+                    QueueKind.LOCAL, QueueKind.FINAL_ACK, QueueKind.SOS_LOCAL -> MAX_ATTEMPTS
+                    QueueKind.RELAY_TEXT, QueueKind.RELAY_ACK, QueueKind.SOS_RELAY -> MAX_RELAY_ATTEMPTS
                 }
                 val direct = byId[entry.recipient]?.takeUnless { it.toString() == entry.ingress }
                 // Give a relayed receipt one more retry on its last link to the original sender.
@@ -227,7 +249,11 @@ class MeshRouter(
                 .thenBy { it.packet.key }
                 .thenBy { it.peer }
         )
-        return candidates.take(BATCH_SIZE).mapNotNull { candidate ->
+        val urgent = candidates.takeWhile { it.packet.priority == MeshPriority.CRITICAL.code }
+        val routine = candidates.drop(urgent.size)
+        val urgentBudget = BATCH_SIZE - minOf(3, routine.size)
+        val scheduled = urgent.take(urgentBudget) + routine.take(BATCH_SIZE - minOf(urgentBudget, urgent.size))
+        return scheduled.mapNotNull { candidate ->
             val entry = candidate.packet
             val packet = store.packet(entry.key) ?: return@mapNotNull null
             val bytes = MeshCodec.encode(packet.copy(hopCount = packet.hopCount + 1))
@@ -258,15 +284,13 @@ class MeshRouter(
 
     private suspend fun savePacket(packet: MeshPacket, kind: QueueKind, ingress: UUID? = null) {
         store.put(packet, kind, ingress)
-        nextExpiry = nextExpiry?.let { minOf(it, packet.expiresAt) }
     }
 
     private suspend fun expire() {
         val time = now()
-        val due = nextExpiry ?: (store.oldestExpiry() ?: Long.MAX_VALUE).also { nextExpiry = it }
+        val due = store.oldestExpiry() ?: return
         if (time < due) return
         val removed = store.transaction { store.expire(time) }
-        nextExpiry = store.oldestExpiry() ?: Long.MAX_VALUE
         if (removed > 0) counters = counters.copy(expired = counters.expired + removed)
     }
 
@@ -275,13 +299,14 @@ class MeshRouter(
         val relayAcks = counts[QueueKind.RELAY_ACK] ?: 0
         return counters.copy(
             pending = counts[QueueKind.LOCAL] ?: 0,
-            relayQueue = (counts[QueueKind.RELAY_TEXT] ?: 0) + relayAcks,
+            relayQueue = (counts[QueueKind.RELAY_TEXT] ?: 0) + (counts[QueueKind.SOS_RELAY] ?: 0) + relayAcks,
             acknowledgementQueue = (counts[QueueKind.FINAL_ACK] ?: 0) + relayAcks,
             remoteIdentities = store.knownRemoteIdentities()
         )
     }
 
     companion object {
+        private const val SOS_PER_INGRESS = 24
         const val MAX_NEIGHBORS = 16
         const val BATCH_SIZE = 12
         const val MAX_ATTEMPTS = 5

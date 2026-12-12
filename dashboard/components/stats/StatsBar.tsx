@@ -6,16 +6,17 @@
 //  - animație la schimbarea numerelor
 //  - mai multe KPI (zone afectate etc.)
 
-import type { Person, SosRequest } from "@/lib/types";
+import type { Person } from "@/lib/types";
+import { isActive, type SosIncident } from "@/lib/sos/types";
 
 interface Props {
   people: Person[];
-  sosList: SosRequest[];
+  sosList: SosIncident[];
 }
 
 export default function StatsBar({ people, sosList }: Props) {
-  const active = sosList.filter((s) => s.status === "active").length;
-  const resolved = sosList.filter((s) => s.status === "resolved");
+  const active = sosList.filter(isActive).length;
+  const resolved = sosList.filter((s) => s.status === "RESOLVED");
   const avgMs =
     resolved.length > 0
       ? resolved.reduce((sum, s) => sum + ((s.resolvedAt ?? s.createdAt) - s.createdAt), 0) /
