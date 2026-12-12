@@ -17,13 +17,15 @@ import java.util.UUID
  * Not for a real event: anyone who knows the topic can read or post to it.
  */
 object SosDemo {
-    const val ADMIN_NAME = "admin123"
+    const val ADMIN_NAME = "Festival HQ"
     const val ADMIN_ID = "ad000000-0000-4000-8000-000000000123"
     const val TOPIC = "airping-hackstage-demo-k7q2" // same as dashboard/public/sos-live.html
 
     val adminId: UUID = UUID.fromString(ADMIN_ID)
 
-    fun isAdmin(name: String) = name.trim().equals(ADMIN_NAME, ignoreCase = true)
+    private val ADMIN_NAMES = setOf("festival hq", "festivalhq", "admin123") // admin123: older test phones
+
+    fun isAdmin(name: String) = name.trim().lowercase() in ADMIN_NAMES
 
     fun alert(name: String, category: SosCategory, battery: Int?) =
         "SOS from $name · ${category.label} · battery ${battery?.let { "$it%" } ?: "?"}"

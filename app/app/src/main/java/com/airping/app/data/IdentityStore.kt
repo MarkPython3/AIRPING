@@ -34,7 +34,7 @@ class IdentityStore(context: Context) {
         val name = value.trim()
         require(MessageCodec.validName(name))
         store.edit {
-            // Demo: the organizer phone is whoever is called admin123. It takes the fixed
+            // Demo: the organizer phone is whoever is called Festival HQ. It takes the fixed
             // organizer ID so every phone can route SOS to it; renaming gives the old ID back.
             val current = it[DEVICE_ID]
             if (SosDemo.isAdmin(name) && current != SosDemo.ADMIN_ID) {

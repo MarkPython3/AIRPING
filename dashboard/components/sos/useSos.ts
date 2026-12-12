@@ -61,8 +61,17 @@ export function useSos() {
 
     function publish() {
       const now = Date.now();
-      const meshList = [...mesh.current.values()].filter((item) => item.expiresAt > now || !activeOf(item));
-      const list = [...server, ...meshList].sort((a, b) =>
+      // Open alerts until they expire; stopped or resolved ones stay listed for 10 minutes,
+      // so rehearsals from earlier don't clutter the demo.
+      const meshList = [...mesh.current.values()].filter((item) =>
+        activeOf(item) ? item.expiresAt > now : item.createdAt > now - 10 * 60_000);
+      // One entry per person: only their newest alert.
+      const newest = new Map<string, SosIncident>();
+      for (const item of meshList) {
+        const seen = newest.get(item.participantId);
+        if (!seen || item.createdAt > seen.createdAt) newest.set(item.participantId, item);
+      }
+      const list = [...server, ...newest.values()].sort((a, b) =>
         Number(!activeOf(a)) - Number(!activeOf(b)) || b.receivedAt - a.receivedAt);
       setCounts({
         active: list.filter(activeOf).length,

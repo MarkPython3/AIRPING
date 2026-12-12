@@ -192,7 +192,7 @@ internal fun SosScreen(
     }
 }
 
-/** The organizer phone (admin123): every SOS that reached it, and whether it's on the dashboard. */
+/** The organizer phone (Festival HQ): every SOS that reached it, and whether it's on the dashboard. */
 @Composable
 private fun OrganizerInbox(model: AirPingViewModel) {
     val air = Air.colors
@@ -215,27 +215,41 @@ private fun OrganizerInbox(model: AirPingViewModel) {
             )
         }
     }
+    // One row per person: their latest message says whether they still need help.
+    val people = inbox.groupBy { it.peerId }.values.map { it.first() }
+    val needHelp = people.count { it.body.startsWith("SOS from") }
     Stat("Phones nearby", nearby.toString(), live = nearby > 0)
-    Stat("Received", inbox.count { it.body.startsWith("SOS from") }.toString())
-    GroupTitle("Incoming")
-    if (inbox.isEmpty()) {
+    Stat("Need help now", needHelp.toString(), live = needHelp > 0)
+    GroupTitle("People")
+    if (people.isEmpty()) {
         Text("Nothing yet.", style = MaterialTheme.typography.bodyMedium, color = air.mute)
     }
-    inbox.forEach { message ->
-        val onDashboard = "${message.peerId}/${message.id}" in posted
+    people.forEach { latest ->
+        val active = latest.body.startsWith("SOS from")
+        val lastAlert = inbox.firstOrNull { it.peerId == latest.peerId && it.body.startsWith("SOS from") }
+        val onDashboard = "${latest.peerId}/${latest.id}" in posted
+        val name = lastAlert?.body?.removePrefix("SOS from ")?.substringBefore(" · ")
+            ?: latest.body.removePrefix("SOS stopped by ")
         Row(
             Modifier.fillMaxWidth().hairlineBottom().padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(Modifier.weight(1f)) {
-                Text(message.body, style = MaterialTheme.typography.bodyLarge, color = air.ink)
-                Text(clockTime(message.timestamp), style = Mono, color = air.mute)
+                Text(name, style = MaterialTheme.typography.bodyLarge, color = if (active) air.ink else air.mute)
+                Text(
+                    (lastAlert?.body?.substringAfter(" · ") ?: "") + "  ·  " + clockTime(latest.timestamp),
+                    style = Mono, color = air.mute
+                )
             }
             Text(
-                if (onDashboard) "on dashboard" else "sending…",
+                when {
+                    !onDashboard -> "sending…"
+                    active -> "needs help"
+                    else -> "stopped"
+                },
                 style = MaterialTheme.typography.labelMedium,
-                color = if (onDashboard) air.signal else air.mute
+                color = if (active && onDashboard) air.signal else air.mute
             )
         }
     }
