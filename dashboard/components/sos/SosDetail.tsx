@@ -8,7 +8,7 @@ import type { AlertSpot } from "@/lib/useAlertSpots";
 
 const controls = {
   ACKNOWLEDGE: "Acknowledge",
-  IN_PROGRESS: "Help is on the way",
+  IN_PROGRESS: "Send help",
   RESOLVED: "Mark resolved",
   CANCELLED: "Accept cancellation",
   DECLINE_CANCEL: "Decline cancellation",
@@ -40,10 +40,14 @@ export default function SosDetail({ sos, enabled, onAction, onClose, spot, plan 
   }, []);
   const elapsed = Math.max(0, Math.floor((time - sos.createdAt) / 1000));
   const actions: (keyof typeof controls)[] = [];
-  if (sos.status === "BACKEND_RECEIVED") actions.push("ACKNOWLEDGE");
-  if (sos.status === "OPERATOR_ACKNOWLEDGED") actions.push("IN_PROGRESS", "RESOLVED");
-  if (sos.status === "IN_PROGRESS") actions.push("RESOLVED");
-  if (sos.cancellationRequested) actions.push("CANCELLED", "DECLINE_CANCEL");
+  const mesh = sos.id.startsWith("mesh-");
+  // Mesh alerts (from the phones): two steps, and the phone is told about each one.
+  if (mesh && sos.status === "BACKEND_RECEIVED") actions.push("IN_PROGRESS");
+  if (mesh && sos.status === "IN_PROGRESS") actions.push("RESOLVED");
+  if (!mesh && sos.status === "BACKEND_RECEIVED") actions.push("ACKNOWLEDGE");
+  if (!mesh && sos.status === "OPERATOR_ACKNOWLEDGED") actions.push("IN_PROGRESS", "RESOLVED");
+  if (!mesh && sos.status === "IN_PROGRESS") actions.push("RESOLVED");
+  if (!mesh && sos.cancellationRequested) actions.push("CANCELLED", "DECLINE_CANCEL");
 
   return (
     <section aria-label="SOS alert details" className="max-h-[50vh] overflow-y-auto px-4 pb-4">
@@ -71,7 +75,9 @@ export default function SosDetail({ sos, enabled, onAction, onClose, spot, plan 
             </Row>
           </>
         )}
-        <Row label="Status">{statusLabels[sos.status]}</Row>
+        <Row label="Status">
+          {mesh && sos.status === "CANCELLED" ? "Stopped by the person" : statusLabels[sos.status]}
+        </Row>
         <Row label="Category">{categoryLabels[sos.category]}</Row>
         <Row label="Elapsed">
           <span className="font-mono tabular-nums">
@@ -86,6 +92,13 @@ export default function SosDetail({ sos, enabled, onAction, onClose, spot, plan 
           <span className="font-mono text-[11px]">{sos.participantId.slice(0, 8)}</span>
         </Row>
       </dl>
+      {mesh && sos.status !== "CANCELLED" && sos.status !== "RESOLVED" && (
+        <p className="mt-3 text-[12px] text-mute">
+          {sos.status === "IN_PROGRESS"
+            ? "The phone was told help is on the way."
+            : "Sending help tells the phone, through Festival HQ and the Bluetooth mesh."}
+        </p>
+      )}
       <div className="mt-3 grid gap-2">
         {actions.map((action, i) => (
           <button

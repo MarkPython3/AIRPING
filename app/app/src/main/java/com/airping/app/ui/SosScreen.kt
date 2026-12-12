@@ -135,32 +135,61 @@ internal fun SosScreen(
             val trail by remember { model.history(SosDemo.ADMIN_ID, 10) }.collectAsState(emptyList())
             val sent = trail.firstOrNull { it.outgoing && it.body.startsWith("SOS from") && it.timestamp >= sos.at - 5_000 }
             val received = sent?.status == StoredMessage.DELIVERED
+            // Replies the dashboard sent back through Festival HQ.
+            val replies = trail.filter { !it.outgoing && it.timestamp >= sos.at - 5_000 }.map { it.body }
+            val resolved = SosDemo.RESOLVED in replies
+            val helping = resolved || SosDemo.HELP_ON_THE_WAY in replies
+            val step = when { resolved -> 3; helping -> 2; received -> 1; else -> 0 }
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Radar(active = true, modifier = Modifier.size(72.dp))
+                Radar(active = !resolved, modifier = Modifier.size(72.dp))
                 Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
-                    Text("SOS active", style = MaterialTheme.typography.headlineMedium, color = air.ink)
                     Text(
-                        if (received) "The organizer has it." else "Looking for a path to the organizer…",
+                        when (step) { 3 -> "Resolved"; 2 -> "Help is coming"; else -> "SOS active" },
+                        style = MaterialTheme.typography.headlineMedium, color = air.ink
+                    )
+                    Text(
+                        when (step) {
+                            3 -> "The organizers closed your SOS."
+                            2 -> "Stay where you are if it's safe."
+                            1 -> "The organizers have it."
+                            else -> "Looking for a path to the organizers…"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (received) air.signal else air.mute
+                        color = if (step >= 1) air.signal else air.mute
                     )
                 }
             }
-            Stat("Sent", clockTime(sos.at))
+            GroupTitle("Progress")
+            listOf("Sent", "Organizers have it", "Help on the way", "Resolved").forEachIndexed { index, label ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        Modifier.size(10.dp).background(
+                            if (index <= step) air.signal else air.hairline, RoundedCornerShape(50)
+                        )
+                    )
+                    Text(
+                        label, style = MaterialTheme.typography.bodyLarge,
+                        color = if (index <= step) air.ink else air.faint, modifier = Modifier.weight(1f)
+                    )
+                    if (index == 0) Text(clockTime(sos.at), style = Mono, color = air.mute)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             Stat("Type", sos.category.label)
-            Stat("Organizer", if (received) "received" else "not yet", live = received)
             Stat("Phones nearby", nearby.toString(), live = nearby > 0)
-            Text(
-                "Keep AirPing open. Stay where you are if it's safe.",
-                style = MaterialTheme.typography.bodySmall,
-                color = air.mute,
-                modifier = Modifier.padding(top = 16.dp)
-            )
-            InkButton("Stop SOS", model::stopSos, Modifier.fillMaxWidth().padding(top = 24.dp))
+            if (resolved) {
+                InkButton("Done", model::closeSos, Modifier.fillMaxWidth().padding(top = 24.dp))
+            } else {
+                InkButton("Stop SOS", model::stopSos, Modifier.fillMaxWidth().padding(top = 24.dp))
+            }
         } else {
             // ── Ready ────────────────────────────────────────────────────────────────────
             Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {

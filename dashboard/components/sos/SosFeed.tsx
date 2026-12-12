@@ -19,6 +19,14 @@ export default function SosFeed({ sos, selectedId, onSelect }: Props) {
         </h2>
         <button
           type="button"
+          onClick={() => { if (confirm("Clear all phone SOS alerts from the dashboard?")) void sos.clearMesh(); }}
+          className="press ml-auto h-9 rounded-full px-3 text-[12px] text-mute"
+          title="Demo reset: hide every SOS alert from the phones so far"
+        >
+          Clear
+        </button>
+        <button
+          type="button"
           onClick={sos.toggleSound}
           aria-pressed={sos.sound}
           aria-label="Alert sound"

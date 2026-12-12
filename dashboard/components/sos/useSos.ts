@@ -11,7 +11,17 @@ const MESH_LIFETIME = 60 * 60_000;
 
 type MeshEvent =
   | { kind: "sos"; name: string; category: string; battery: string; fromId: string; at: number }
-  | { kind: "stop"; name: string; fromId: string; at: number };
+  | { kind: "stop"; name: string; fromId: string; at: number }
+  // Posted by the dashboard: Festival HQ relays it to the phone over the mesh.
+  | { kind: "update"; fromId: string; alertAt: number; status: "IN_PROGRESS" | "RESOLVED"; at: number }
+  // Posted by the dashboard's Clear button: forget every alert up to `at`.
+  | { kind: "clear"; at: number };
+
+const meshId = (fromId: string, at: number) => `mesh-${fromId}-${at}`;
+
+function postMesh(event: MeshEvent) {
+  return fetch(`https://ntfy.sh/${MESH_TOPIC}`, { method: "POST", body: JSON.stringify(event) });
+}
 
 const meshCategory = (label: string): SosCategory =>
   (["MEDICAL", "SECURITY", "OTHER"] as const).find((c) => c === label.toUpperCase()) ?? "UNSPECIFIED";
@@ -19,7 +29,7 @@ const meshCategory = (label: string): SosCategory =>
 function meshIncident(event: Extract<MeshEvent, { kind: "sos" }>): SosIncident {
   const battery = Number.parseInt(event.battery, 10);
   return {
-    version: 1, id: `mesh-${event.fromId}-${event.at}`, participantId: event.fromId,
+    version: 1, id: meshId(event.fromId, event.at), participantId: event.fromId,
     displayName: event.name, category: meshCategory(event.category), createdAt: event.at,
     expiresAt: event.at + MESH_LIFETIME, battery: Number.isFinite(battery) ? battery : undefined,
     receivedAt: Date.now(), acknowledgedAt: null, resolvedAt: null, cancellationRequested: false,
@@ -152,6 +162,16 @@ export function useSos() {
         mesh.current.set(target.id, {
           ...target, status: "CANCELLED", cancellationRequested: true, revision: target.revision + 1,
         });
+      } else if (event.kind === "update") {
+        const target = mesh.current.get(meshId(event.fromId, event.alertAt));
+        if (!target || target.status === "CANCELLED" || target.status === "RESOLVED") return;
+        mesh.current.set(target.id, {
+          ...target, status: event.status, revision: target.revision + 1,
+          acknowledgedAt: target.acknowledgedAt ?? event.at,
+          resolvedAt: event.status === "RESOLVED" ? event.at : target.resolvedAt,
+        });
+      } else if (event.kind === "clear") {
+        for (const [id, item] of mesh.current) if (item.createdAt <= event.at) mesh.current.delete(id);
       } else return;
       publish();
       setConnection("live");
@@ -160,8 +180,8 @@ export function useSos() {
     let meshStream: EventSource | undefined;
     function connectMesh() {
       if (abort.signal.aborted) return;
-      // since=12h replays recent alerts, so a reload keeps the list.
-      meshStream = new EventSource(`https://ntfy.sh/${MESH_TOPIC}/sse?since=12h`);
+      // since=1h replays recent alerts and the dashboard's own updates, so a reload keeps the state.
+      meshStream = new EventSource(`https://ntfy.sh/${MESH_TOPIC}/sse?since=1h`);
       meshStream.onopen = () => {
         meshOpen = true;
         setConnection("live");
@@ -200,19 +220,20 @@ export function useSos() {
 
   async function action(incident: SosIncident, action: string) {
     if (incident.id.startsWith("mesh-")) {
-      const next: Partial<Record<string, SosIncident["status"]>> = {
-        ACKNOWLEDGE: "OPERATOR_ACKNOWLEDGED", IN_PROGRESS: "IN_PROGRESS", RESOLVED: "RESOLVED",
-      };
-      const status = next[action];
-      if (!status) return;
-      const now = Date.now();
-      const saved: SosIncident = {
-        ...incident, status, revision: incident.revision + 1,
-        acknowledgedAt: incident.acknowledgedAt ?? (status === "OPERATOR_ACKNOWLEDGED" ? now : null),
-        resolvedAt: status === "RESOLVED" ? now : incident.resolvedAt,
-      };
-      mesh.current.set(saved.id, saved);
-      setIncidents((list) => list.map((item) => (item.id === saved.id ? saved : item)));
+      if (action !== "IN_PROGRESS" && action !== "RESOLVED") return;
+      setBusy(true);
+      setError("");
+      try {
+        // The update comes back through the live feed and is applied there, on every dashboard.
+        const response = await postMesh({
+          kind: "update", fromId: incident.participantId, alertAt: incident.createdAt, status: action, at: Date.now(),
+        });
+        if (!response.ok) throw new Error();
+      } catch {
+        setError("Could not send the update. Check the internet connection.");
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     setBusy(true);
@@ -239,6 +260,15 @@ export function useSos() {
     }
   }
 
+  /** Demo reset: hides every mesh alert so far, on every open dashboard. */
+  async function clearMesh() {
+    try {
+      await postMesh({ kind: "clear", at: Date.now() });
+    } catch {
+      setError("Could not clear. Check the internet connection.");
+    }
+  }
+
   async function toggleSound() {
     try {
       const ctx = audio.current ?? new AudioContext();
@@ -251,5 +281,5 @@ export function useSos() {
     }
   }
 
-  return { incidents, counts, connection, error, notice, busy, sound, arrival, action, toggleSound };
+  return { incidents, counts, connection, error, notice, busy, sound, arrival, action, toggleSound, clearMesh };
 }

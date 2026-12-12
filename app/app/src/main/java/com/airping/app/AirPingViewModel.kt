@@ -137,6 +137,7 @@ class AirPingViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         runDemoSos()
+        runDemoReplies()
         viewModelScope.launch {
             combine(identity, foreground, permissionState) { me, visible, grants ->
                 me to (visible && grants.isNotEmpty() && grants.all { it.granted })
@@ -211,6 +212,30 @@ class AirPingViewModel(app: Application) : AndroidViewModel(app) {
         val event = SosDemo.event(text, me.deviceId.toString(), System.currentTimeMillis()) ?: return false
         viewModelScope.launch(Dispatchers.IO) { SosDemo.publish(event) }
         return true
+    }
+
+    /** On the organizer phone: forward the dashboard's "Send help" / "Resolved" to that phone. */
+    private fun runDemoReplies() = viewModelScope.launch {
+        identity.collectLatest { me ->
+            if (me?.deviceId != SosDemo.adminId) return@collectLatest
+            // First run: only updates from now on (ntfy takes a message id or a unix time).
+            var last = demoPrefs.getString("lastUpdate", null) ?: (System.currentTimeMillis() / 1000).toString()
+            while (isActive) {
+                val updates = withContext(Dispatchers.IO) { SosDemo.updates(last) }
+                for (update in updates) {
+                    if (update.fromId != me.deviceId.toString()) network.send(update.fromId, update.text)
+                    last = update.eventId
+                    demoPrefs.edit().putString("lastUpdate", last).apply()
+                }
+                delay(4_000)
+            }
+        }
+    }
+
+    /** This phone's SOS was resolved by the organizers: clear it without sending a stop. */
+    fun closeSos() {
+        demoPrefs.edit().remove("at").remove("category").apply()
+        demoSosState.value = null
     }
 
     /** On the organizer phone: put every received SOS on the dashboard, retrying until it lands. */
