@@ -1,27 +1,40 @@
-
 package com.airping.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,12 +45,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.airping.app.AirPingViewModel
+import com.airping.app.data.Conversation
 import com.airping.app.data.StoredMessage
 import com.airping.app.mesh.ChatDelivery
 import com.airping.app.protocol.MessageCodec
+import com.airping.app.ui.theme.Air
+import com.airping.app.ui.theme.Mono
+import java.util.UUID
 
 @Composable
 internal fun ConversationsScreen(
@@ -47,73 +72,110 @@ internal fun ConversationsScreen(
 ) {
     val conversations by model.conversations.collectAsState()
     val identity by model.identity.collectAsState()
+    ConversationsContent(conversations, identity?.deviceId, openChat, openNearby)
+}
+
+@Composable
+internal fun ConversationsContent(
+    conversations: List<Conversation>,
+    myId: UUID?,
+    openChat: (String, String) -> Unit,
+    openNearby: () -> Unit
+) {
     var addressing by rememberSaveable { mutableStateOf(false) }
     var address by rememberSaveable { mutableStateOf("") }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            PageTitle("Conversations", "Your messages are saved on this device.")
-            TextButton(onClick = { addressing = true }) { Text("Chat by device ID") }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
+        item(key = "title") {
+            PageTitle("Chats", "Saved on this device only.") {
+                QuietButton("By ID", { addressing = true })
+            }
         }
         if (conversations.isEmpty()) {
-            item {
-                Panel {
-                    GroupTitle("No conversations yet")
-                    Text("Pair with a nearby device or use a device ID shared with you.")
-                    Button(onClick = openNearby) { Text("Find devices") }
+            item(key = "empty") {
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 72.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AirPingMark(Modifier.size(36.dp), live = false)
+                    Spacer(Modifier.size(4.dp))
+                    Text("Quiet in here", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Pair with someone nearby, or open a chat with a device ID they shared with you.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Air.colors.mute,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.widthIn(max = 280.dp)
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    InkButton("Find people nearby", openNearby)
                 }
             }
         }
         items(conversations, key = { it.peerId }) { conversation ->
-            Surface(
-                modifier = Modifier.fillMaxWidth().clickable { openChat(conversation.peerId, conversation.name) },
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface
+            PressableRow(
+                onClick = { openChat(conversation.peerId, conversation.name) },
+                modifier = Modifier.heightIn(min = 76.dp).animateItem()
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    GroupTitle(conversation.name)
+                Monogram(conversation.name)
+                Spacer(Modifier.width(14.dp))
+                Column(
+                    Modifier.weight(1f).hairlineBottom().padding(vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            conversation.name,
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(shortTime(conversation.lastTimestamp), style = MaterialTheme.typography.labelSmall, color = Air.colors.faint)
+                    }
                     Text(
                         conversation.lastBody,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Air.colors.mute
                     )
-                    Text(timestamp(conversation.lastTimestamp), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
     }
     if (addressing) {
-        val recipient = MessageCodec.parseId(address.trim().lowercase())?.takeUnless { it == identity?.deviceId }
-        AlertDialog(
-            onDismissRequest = { addressing = false },
-            title = { Text("Chat by device ID") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Ask your recipient to share the device ID shown on their Network screen.")
-                    OutlinedTextField(
-                        value = address,
-                        onValueChange = { address = it.take(80) },
-                        label = { Text("Recipient device ID") },
-                        singleLine = true,
-                        isError = address.isNotBlank() && recipient == null
-                    )
-                }
-            },
-            confirmButton = {
-                Button(enabled = recipient != null, onClick = {
+        val recipient = MessageCodec.parseId(address.trim().lowercase())?.takeUnless { it == myId }
+        val invalid = address.isNotBlank() && recipient == null
+        AirDialog(
+            title = "Chat by device ID",
+            onDismiss = { addressing = false },
+            confirm = {
+                InkButton("Open chat", {
                     recipient?.toString()?.let { id ->
                         openChat(id, "Device ${id.take(8)}")
                         address = ""
                         addressing = false
                     }
-                }) { Text("Open chat") }
+                }, enabled = recipient != null)
             },
-            dismissButton = { TextButton(onClick = { addressing = false }) { Text("Cancel") } }
-        )
+            dismiss = { QuietButton("Cancel", { addressing = false }, color = Air.colors.mute) }
+        ) {
+            Text(
+                "Ask them for the device ID on their Network screen.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Air.colors.mute
+            )
+            Field(
+                value = address,
+                onValueChange = { address = it.take(80) },
+                label = "Device ID",
+                placeholder = "xxxxxxxx-xxxx-…",
+                textStyle = Mono.copy(fontSize = MaterialTheme.typography.bodyMedium.fontSize),
+                error = invalid,
+                hint = if (invalid) "That doesn't look like a device ID." else null
+            )
+        }
     }
 }
 
@@ -128,126 +190,248 @@ internal fun ChatScreen(
     var limit by rememberSaveable(peerId) { mutableIntStateOf(100) }
     val history by remember(peerId, limit) { model.history(peerId, limit) }.collectAsState(emptyList())
     val peer by remember(peerId) { model.peer(peerId) }.collectAsState(null)
-    var draft by rememberSaveable(peerId) { mutableStateOf("") }
+    ChatContent(
+        key = peerId,
+        name = peer?.name ?: fallbackName,
+        connected = connected,
+        meshVerified = peer?.directlyVerified == true,
+        history = history,
+        canLoadMore = history.size >= limit,
+        loadMore = { limit += 100 },
+        send = { model.network.send(peerId, it) },
+        onBack = onBack
+    )
+}
+
+@Composable
+internal fun ChatContent(
+    key: String,
+    name: String,
+    connected: Boolean,
+    meshVerified: Boolean,
+    history: List<StoredMessage>,
+    canLoadMore: Boolean,
+    loadMore: () -> Unit,
+    send: (String) -> Boolean,
+    onBack: () -> Unit,
+    initialDraft: String = ""
+) {
+    var draft by rememberSaveable(key) { mutableStateOf(initialDraft) }
     val canSend = MessageCodec.validText(draft)
-    var busy by remember(peerId) { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = onBack) { Text("Back") }
-                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                    Text(
-                        peer?.name ?: fallbackName,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        when {
-                            connected -> "Verified direct connection"
-                            peer?.directlyVerified == true -> "No direct link · mesh delivery may be possible"
-                            else -> "Unverified remote identity"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (connected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+    var busy by remember(key) { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val air = Air.colors
+
+    Column(Modifier.fillMaxSize().background(air.paper)) {
+        // Header
+        Row(
+            Modifier.fillMaxWidth().hairlineBottom().padding(start = 4.dp, end = Gutter, top = 6.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onBack)
+                    .semantics { contentDescription = "Back" },
+                contentAlignment = Alignment.Center
+            ) { Chevron(Modifier.size(22.dp)) }
+            Spacer(Modifier.width(4.dp))
+            Monogram(name, live = connected, size = 36.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    when {
+                        connected -> "Verified · direct"
+                        meshVerified -> "Out of range · via mesh"
+                        else -> "Unverified identity"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (connected) air.signal else air.mute
+                )
             }
         }
+
+        // Conversation
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (history.isEmpty()) {
-                Text(
-                    "Send your first offline message.",
-                    Modifier.align(Alignment.Center).padding(20.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(
+                    Modifier.align(Alignment.Center).padding(Gutter),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("Say hello", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Messages travel phone to phone. No towers, no servers.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = air.mute,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
             LazyColumn(
                 Modifier.fillMaxSize(),
                 reverseLayout = true,
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
             ) {
-                items(history, key = { "${it.outgoing}-${it.id}" }) { MessageBubble(it) }
-                if (history.size >= limit) {
+                items(history.size, key = { "${history[it].outgoing}-${history[it].id}" }) { index ->
+                    val message = history[index]
+                    // reverseLayout: index - 1 is the message shown *below* this one.
+                    val below = history.getOrNull(index - 1)
+                    val above = history.getOrNull(index + 1)
+                    MessageBubble(
+                        message,
+                        joinsAbove = above?.outgoing == message.outgoing,
+                        joinsBelow = below?.outgoing == message.outgoing,
+                        showMeta = below == null || below.outgoing != message.outgoing ||
+                            below.status != message.status || below.timestamp - message.timestamp > 5 * 60_000,
+                        modifier = Modifier.animateItem()
+                    )
+                }
+                if (canLoadMore) {
                     item {
-                        TextButton(onClick = { limit += 100 }) { Text("Load older messages") }
+                        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                            QuietButton("Earlier messages", loadMore, color = air.mute)
+                        }
                     }
                 }
             }
         }
-        Surface(color = MaterialTheme.colorScheme.surface) {
-            Column(
-                Modifier.fillMaxWidth().padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (!connected) {
-                    Text("Messages queue until a verified path becomes available.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it.take(MessageCodec.MAX_TEXT_BYTES) },
-                        modifier = Modifier.weight(1f),
-                        label = { Text("Message") },
-                        maxLines = 4,
-                        isError = draft.isNotBlank() && !MessageCodec.validText(draft)
-                    )
-                    Button(
-                        enabled = canSend,
-                        onClick = {
-                            busy = !model.network.send(peerId, draft)
-                            if (!busy) draft = ""
+
+        // Composer
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 10.dp)) {
+            AnimatedVisibility(!connected, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                Text(
+                    "Not in range. Messages wait and leave when a path opens.",
+                    Modifier.padding(start = 4.dp, bottom = 8.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = air.mute
+                )
+            }
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val overLimit = draft.isNotBlank() && !MessageCodec.validText(draft)
+                val ring by animateColorAsState(if (overLimit) air.danger else air.hairline, label = "composer")
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(MessageCodec.MAX_TEXT_BYTES) },
+                    modifier = Modifier.weight(1f),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = air.ink),
+                    cursorBrush = SolidColor(air.signal),
+                    maxLines = 5,
+                    decorationBox = { inner ->
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp)
+                                .background(air.fill, RoundedCornerShape(22.dp))
+                                .border(1.dp, ring, RoundedCornerShape(22.dp))
+                                .padding(horizontal = 18.dp, vertical = 11.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (draft.isEmpty()) Text("Message", style = MaterialTheme.typography.bodyLarge, color = air.faint)
+                            inner()
                         }
-                    ) { Text("Send") }
+                    }
+                )
+                SendButton(enabled = canSend) {
+                    busy = !send(draft)
+                    if (!busy) {
+                        draft = ""
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                 }
-                if (busy) ErrorText("AirPing is busy. Tap Send to try again.")
-                if (draft.isNotBlank() && !MessageCodec.validText(draft)) {
-                    ErrorText("Message exceeds the 4,096-byte limit.")
-                }
+            }
+            if (busy) Box(Modifier.padding(start = 4.dp, top = 6.dp)) { ErrorText("AirPing is busy. Tap send to try again.") }
+            if (draft.isNotBlank() && !MessageCodec.validText(draft)) {
+                Box(Modifier.padding(start = 4.dp, top = 6.dp)) { ErrorText("Too long: messages are limited to 4,096 bytes.") }
             }
         }
     }
 }
 
 @Composable
-private fun MessageBubble(message: StoredMessage) {
+private fun SendButton(enabled: Boolean, onClick: () -> Unit) {
+    val air = Air.colors
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) 0.9f else 1f,
+        spring(dampingRatio = 1f, stiffness = if (pressed) Spring.StiffnessHigh else Spring.StiffnessMedium),
+        label = "send"
+    )
+    val bg by animateColorAsState(if (enabled) air.ink else air.fill, label = "send-bg")
+    val fg by animateColorAsState(if (enabled) air.paper else air.faint, label = "send-fg")
+    Box(
+        Modifier
+            .size(44.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .background(bg, CircleShape)
+            .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Send" },
+        contentAlignment = Alignment.Center
+    ) { ArrowUp(Modifier.size(20.dp), fg) }
+}
+
+@Composable
+private fun MessageBubble(
+    message: StoredMessage,
+    joinsAbove: Boolean,
+    joinsBelow: Boolean,
+    showMeta: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val air = Air.colors
+    val mine = message.outgoing
+    // Consecutive messages from one side read as a single block: inner corners tighten.
+    val big = 20.dp
+    val small = 6.dp
+    val shape = if (mine) RoundedCornerShape(big, if (joinsAbove) small else big, if (joinsBelow) small else big, big)
+        else RoundedCornerShape(if (joinsAbove) small else big, big, big, if (joinsBelow) small else big)
     Column(
-        Modifier.fillMaxWidth(),
-        horizontalAlignment = if (message.outgoing) Alignment.End else Alignment.Start
+        modifier.fillMaxWidth().padding(top = if (joinsAbove) 2.dp else 10.dp),
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start
     ) {
-        Surface(
-            modifier = Modifier.widthIn(max = 316.dp),
-            color = if (message.outgoing) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surface,
-            contentColor = if (message.outgoing) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurface,
-            shape = RoundedCornerShape(18.dp)
+        Box(
+            Modifier
+                .widthIn(max = 296.dp)
+                .background(if (mine) air.ink else air.fill, shape)
+                .padding(horizontal = 15.dp, vertical = 10.dp)
         ) {
             SelectionContainer {
-                Text(message.body, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                Text(
+                    message.body,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (mine) air.paper else air.ink
+                )
             }
         }
+        val failed = message.status == StoredMessage.FAILED || message.status == ChatDelivery.EXPIRED.name
+        val delivered = message.status == StoredMessage.DELIVERED
         val state = when (message.status) {
             StoredMessage.SENDING -> "Sending"
             StoredMessage.DELIVERED -> "Delivered"
-            StoredMessage.FAILED -> "Failed"
-            ChatDelivery.QUEUED.name -> "Queued"
-            ChatDelivery.FORWARDED.name -> "Forwarded · awaiting receipt"
+            StoredMessage.FAILED -> "Not sent"
+            ChatDelivery.QUEUED.name -> "Waiting for a path"
+            ChatDelivery.FORWARDED.name -> "Relayed"
             ChatDelivery.EXPIRED.name -> "Expired"
             else -> null
         }
-        Text(
-            listOfNotNull(timestamp(message.timestamp), state).joinToString(" · "),
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
-            color = if (message.status == StoredMessage.FAILED || message.status == ChatDelivery.EXPIRED.name)
-                MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall
-        )
+        if (showMeta || failed) {
+            Row(
+                Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (mine && delivered) SignalDot(size = 5.dp)
+                Text(
+                    listOfNotNull(clockTime(message.timestamp), state.takeIf { mine || failed }).joinToString("  ·  "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = when {
+                        failed -> air.danger
+                        else -> air.faint
+                    }
+                )
+            }
+        }
     }
 }

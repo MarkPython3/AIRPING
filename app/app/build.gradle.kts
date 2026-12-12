@@ -39,6 +39,18 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        unitTests {
+            // Robolectric renders the real Compose UI on the JVM for screenshot tests.
+            isIncludeAndroidResources = true
+            all {
+                // Opt-in: the first run downloads a ~200 MB Android runtime.
+                // ./gradlew :app:testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest*'
+                if (project.hasProperty("screenshots")) it.systemProperty("roborazzi.test.record", "true")
+                else it.exclude("**/ScreenshotTest*")
+            }
+        }
+    }
 }
 
 ksp {
@@ -65,6 +77,11 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.gson)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

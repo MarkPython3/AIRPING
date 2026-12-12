@@ -1,20 +1,19 @@
-
 package com.airping.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,22 +22,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.airping.app.data.UserIdentity
 import com.airping.app.network.PermissionStatus
 import com.airping.app.protocol.MessageCodec
+import com.airping.app.ui.theme.Air
 
 @Composable
 internal fun ProfileSetup(save: (String) -> Unit, storageError: String?) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 32.dp)
     ) {
-        PageTitle("AirPing", "No signal. No problem.")
-        Panel {
-            GroupTitle("Choose a username")
-            Text("People nearby will see this name when they find your device.")
-            UsernameEditor("", "Continue", save)
+        Spacer(Modifier.height(56.dp))
+        AirPingMark(Modifier.size(56.dp))
+        Spacer(Modifier.height(28.dp))
+        Text("AirPing", style = MaterialTheme.typography.displaySmall)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Messages that travel phone to phone.\nNo signal. No problem.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = Air.colors.mute
+        )
+        Spacer(Modifier.height(96.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            UsernameEditor(
+                initial = "",
+                label = "What should people nearby call you?",
+                button = "Continue",
+                save = save,
+                wide = true
+            )
             storageError?.let { ErrorText(it) }
         }
     }
@@ -53,34 +67,42 @@ internal fun SettingsScreen(
     openSettings: () -> Unit
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter).padding(bottom = 32.dp)
     ) {
-        PageTitle("Settings", "Manage how AirPing appears to nearby devices.")
-        Panel {
-            GroupTitle("Profile")
-            UsernameEditor(identity.username, "Save name", save)
+        PageTitle("Settings")
+
+        GroupTitle("Name")
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            UsernameEditor(identity.username, "Your name, as nearby devices see it", "Save", save)
             Text(
-                "Saving a new name restarts Nearby and disconnects current peers.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
+                "Changing it restarts Nearby and drops current connections.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Air.colors.mute
             )
             error?.let { ErrorText(it) }
         }
-        Panel {
-            GroupTitle("Permissions")
-            permissions.forEach { Text("${it.label} · ${if (it.granted) "Allowed" else "Missing"}") }
-            TextButton(onClick = openSettings) { Text("Open Android app settings") }
-        }
-        Panel {
-            GroupTitle("About offline chat")
-            Text("Conversation history is stored on this device. Nearby verifies connections with a code. AirPing has no app-level end-to-end encryption.")
-        }
+
+        GroupTitle("Permissions")
+        permissions.forEach { Stat(it.label, if (it.granted) "Allowed" else "Missing", live = it.granted, warn = !it.granted) }
+        QuietButton("Open Android settings", openSettings, Modifier.padding(top = 8.dp))
+
+        GroupTitle("Privacy")
+        Text(
+            "History lives on this phone and nowhere else. Every connection is checked with a code you compare in person. Messages are not end-to-end encrypted by AirPing itself.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Air.colors.mute
+        )
     }
 }
 
 @Composable
-private fun UsernameEditor(initial: String, button: String, save: (String) -> Unit) {
+private fun UsernameEditor(
+    initial: String,
+    label: String,
+    button: String,
+    save: (String) -> Unit,
+    wide: Boolean = false
+) {
     var name by rememberSaveable(initial) { mutableStateOf(initial) }
     val focus = LocalFocusManager.current
     val valid = MessageCodec.validName(name.trim()) && name.trim() != initial
@@ -90,15 +112,15 @@ private fun UsernameEditor(initial: String, button: String, save: (String) -> Un
             focus.clearFocus()
         }
     }
-    OutlinedTextField(
+    Field(
         value = name,
         onValueChange = { name = it.take(64) },
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text("Username") },
-        supportingText = { Text("Use 1–32 characters on one line.") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        label = label,
+        placeholder = "Your name",
+        hint = "1–32 characters",
+        textStyle = MaterialTheme.typography.headlineSmall,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Words),
         keyboardActions = KeyboardActions(onDone = { submit() })
     )
-    Button(onClick = submit, enabled = valid) { Text(button) }
+    InkButton(button, submit, if (wide) Modifier.fillMaxWidth() else Modifier, enabled = valid)
 }

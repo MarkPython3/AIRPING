@@ -1,23 +1,22 @@
-
 package com.airping.app.ui
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,12 +24,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.airping.app.network.LinkPhase
 import com.airping.app.network.NetworkState
 import com.airping.app.network.RadioStatus
+import com.airping.app.ui.theme.Air
 
 @Composable
 internal fun NearbyScreen(
@@ -43,126 +42,141 @@ internal fun NearbyScreen(
     disconnect: (String) -> Unit,
     openChat: (String, String) -> Unit
 ) {
-    val searching = state.discovery == RadioStatus.ACTIVE
+    val searching = state.discovery == RadioStatus.ACTIVE && !needsPermission
     var query by rememberSaveable { mutableStateOf("") }
     val available = state.nearby
     val offered = available.filter { it.name.contains(query.trim(), ignoreCase = true) }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item { PageTitle("AirPing", "No signal. No problem.") }
-        item {
-            Panel {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    DiscoveryIndicator(searching)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
+        item(key = "title") { PageTitle("Nearby", "No signal. No problem.") }
+
+        item(key = "status") {
+            Column(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp).animateContentSize(spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Radar(searching, Modifier.size(84.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             when {
-                                needsPermission -> "Nearby access required"
-                                searching -> "Scanning nearby"
-                                state.discovery == RadioStatus.STARTING -> "Starting Nearby…"
-                                state.discovery == RadioStatus.ERROR -> "Nearby discovery failed"
+                                needsPermission -> "Nearby access needed"
+                                searching -> "Listening"
+                                state.discovery == RadioStatus.STARTING -> "Starting"
+                                state.discovery == RadioStatus.PAUSED -> "Paused while pairing"
+                                state.discovery == RadioStatus.ERROR -> "Discovery failed"
                                 else -> "Discovery is off"
                             },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.headlineSmall
                         )
                         Text(
-                            "Broadcast ${state.advertising.label} · Scan ${state.discovery.label}",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
+                            "Broadcast ${state.advertising.label}  ·  Scan ${state.discovery.label}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Air.colors.mute
                         )
                     }
                 }
                 if (needsPermission) {
-                    Text("Allow access to discover and connect to other Android phones.")
-                    Button(onClick = requestPermission) { Text("Allow Nearby access") }
+                    Text(
+                        "Allow access to discover and connect to other Android phones.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Air.colors.mute
+                    )
+                    InkButton("Allow Nearby access", requestPermission, Modifier.fillMaxWidth())
                 } else if (state.advertising == RadioStatus.ERROR || state.discovery == RadioStatus.ERROR) {
-                    Text("Check Bluetooth, Wi-Fi and Google Play services.")
-                    OutlinedButton(onClick = restart) { Text("Restart Nearby") }
+                    Text("Check Bluetooth, Wi-Fi and Google Play services.", style = MaterialTheme.typography.bodyMedium, color = Air.colors.mute)
+                    LineButton("Restart Nearby", restart)
                 }
                 state.lastError?.let { ErrorText(it) }
             }
         }
-        if (state.links.isNotEmpty()) item { GroupTitle("Connections") }
+
+        if (state.links.isNotEmpty()) item(key = "links-title") { GroupTitle("Connected") }
         items(state.links, key = { "link-${it.endpointId}" }) { link ->
-            Panel {
-                Text(link.name, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    when (link.phase) {
-                        LinkPhase.REQUESTING -> "Connection requested"
-                        LinkPhase.VERIFY -> "Check the verification code"
-                        LinkPhase.CONNECTING -> "Waiting for both devices to accept"
-                        LinkPhase.IDENTIFYING -> "Exchanging device identities"
-                        LinkPhase.CONNECTED -> "Verified and connected"
-                    },
-                    color = if (link.phase == LinkPhase.CONNECTED) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                val peerId = link.peerId
-                if (link.phase == LinkPhase.CONNECTED && peerId != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { openChat(peerId, link.name) }) { Text("Chat") }
-                        TextButton(onClick = { disconnect(link.endpointId) }) { Text("Disconnect") }
-                    }
+            val live = link.phase == LinkPhase.CONNECTED
+            val peerId = link.peerId
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 68.dp).hairlineBottom().animateItem(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Monogram(link.name, live = live)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(link.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        when (link.phase) {
+                            LinkPhase.REQUESTING -> "Requesting…"
+                            LinkPhase.VERIFY -> "Compare the code"
+                            LinkPhase.CONNECTING -> "Waiting for both to accept"
+                            LinkPhase.IDENTIFYING -> "Exchanging identities"
+                            LinkPhase.CONNECTED -> "Verified"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (live) Air.colors.signal else Air.colors.mute
+                    )
+                }
+                if (live && peerId != null) {
+                    QuietButton("Disconnect", { disconnect(link.endpointId) }, color = Air.colors.mute)
+                    Spacer(Modifier.width(12.dp))
+                    InkButton("Chat", { openChat(peerId, link.name) })
                 }
             }
         }
-        item { GroupTitle("Available devices") }
-        item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it.take(32) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Search devices") },
-                singleLine = true
-            )
+
+        item(key = "available-title") {
+            Row(verticalAlignment = Alignment.Bottom) {
+                GroupTitle("Around you", Modifier.weight(1f))
+                if (query.isBlank() && offered.count { it.canConnect } > 1) {
+                    QuietButton("Connect to suggested", connectNext, Modifier.padding(bottom = 2.dp))
+                }
+            }
         }
-        if (query.isBlank() && offered.count { it.canConnect } > 1) {
-            item {
-                OutlinedButton(onClick = connectNext) { Text("Connect to a suggested device") }
+        if (available.size > 4 || query.isNotEmpty()) {
+            item(key = "search") {
+                Field(
+                    value = query,
+                    onValueChange = { query = it.take(32) },
+                    label = "Search",
+                    placeholder = "Device name",
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
             }
         }
         if (offered.isEmpty()) {
-            item {
-                Panel {
-                    Text(if (available.isEmpty()) "No devices found" else "No device matches the search")
+            item(key = "empty") {
+                Column(
+                    Modifier.fillMaxWidth().hairlineTop().padding(vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        if (available.isEmpty()) "Nobody in range yet" else "No device matches",
+                        style = MaterialTheme.typography.titleMedium
+                    )
                     Text(
                         if (state.discovery == RadioStatus.PAUSED) "Scanning resumes when pairing finishes."
-                        else "Keep AirPing open on both phones and move closer together.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        else "Keep AirPing open on both phones and move a little closer.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Air.colors.mute
                     )
                 }
             }
         }
         items(offered, key = { "offer-${it.endpointId}" }) { peer ->
-            Panel {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(peer.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    OutlinedButton(enabled = peer.canConnect, onClick = { connect(peer.endpointId) }) {
-                        Text("Connect")
-                    }
-                }
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 64.dp).hairlineBottom().animateItem(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Monogram(peer.name)
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    peer.name,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                LineButton("Connect", { connect(peer.endpointId) }, enabled = peer.canConnect)
             }
         }
-    }
-}
-
-@Composable
-internal fun GroupTitle(label: String) {
-    Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-}
-
-@Composable
-private fun DiscoveryIndicator(active: Boolean) {
-    val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    val alpha by animateFloatAsState(if (active) 0.36f else 0.15f, label = "Discovery indicator")
-    Canvas(Modifier.size(48.dp)) {
-        drawCircle(color.copy(alpha = alpha), radius = size.minDimension * 0.47f, style = Stroke(1.dp.toPx()))
-        drawCircle(color.copy(alpha = alpha), radius = size.minDimension * 0.32f, style = Stroke(1.dp.toPx()))
-        drawCircle(color, radius = size.minDimension * 0.11f)
     }
 }
 
@@ -170,7 +184,7 @@ internal val RadioStatus.label: String
     get() = when (this) {
         RadioStatus.OFF -> "off"
         RadioStatus.STARTING -> "starting"
-        RadioStatus.ACTIVE -> "active"
-        RadioStatus.PAUSED -> "paused while pairing"
+        RadioStatus.ACTIVE -> "on"
+        RadioStatus.PAUSED -> "paused"
         RadioStatus.ERROR -> "error"
     }
