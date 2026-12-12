@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,8 +97,7 @@ fun AirPingApp(
     val hasName = me?.username?.isNotEmpty() == true
     val activeChat = chatId
     val livePeers = network.links.count { it.phase == LinkPhase.CONNECTED }
-    val sosIncidents by model.sosIncidents.collectAsState()
-    val sosLive = sosIncidents.firstOrNull()?.state?.terminal == false
+    val sosLive = model.demoSos.collectAsState().value != null
 
     val openSos = { chatId = null; section = Section.SOS }
     BackHandler(enabled = activeChat != null || section == Section.SOS) {
@@ -184,29 +184,11 @@ fun AirPingApp(
         }
     }
 
+    // Demo: no code comparison. Any pairing that reaches the verify step is accepted on both
+    // phones, so friends only have to tap Connect.
     val verify = network.links.firstOrNull { it.phase == LinkPhase.VERIFY }
-    if (verify != null) {
-        AirDialog(
-            title = if (verify.incoming) "Connect with ${verify.name}?" else "Verify ${verify.name}",
-            // A stray tap outside the dialog must not reject the pairing. Reject is explicit.
-            onDismiss = {},
-            confirm = { InkButton("Codes match", { model.network.decide(verify.endpointId, true) }) },
-            dismiss = {
-                QuietButton("Reject", { model.network.decide(verify.endpointId, false) }, color = Air.colors.mute)
-            }
-        ) {
-            Text(
-                "Both phones should show the same code. Each person must accept. This link can also carry messages for other AirPing devices.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Air.colors.mute
-            )
-            Text(
-                verify.digits.orEmpty().toCharArray().joinToString(" "),
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                style = Mono.copy(fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Medium),
-                textAlign = TextAlign.Center
-            )
-        }
+    LaunchedEffect(verify?.endpointId) {
+        verify?.let { model.network.decide(it.endpointId, true) }
     }
 }
 

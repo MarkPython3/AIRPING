@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.sp
 import com.airping.app.AirPingViewModel
 import com.airping.app.network.LinkPhase
 import com.airping.app.sos.SosCategory
+import com.airping.app.sos.SosDemo
+import com.airping.app.data.StoredMessage
 import com.airping.app.sos.SosState
 import com.airping.app.ui.theme.Air
 import com.airping.app.ui.theme.Mono
@@ -107,25 +109,13 @@ internal fun SosScreen(
     openNearby: () -> Unit
 ) {
     val air = Air.colors
-    val recent by model.sosIncidents.collectAsState()
-    val setup by model.sosSetup.collectAsState()
     val error by model.sosError.collectAsState()
-    val busy by model.sosBusy.collectAsState()
-    val backend by model.gatewayBackend.collectAsState()
     val network by model.network.state.collectAsState()
     val local by model.identity.collectAsState()
+    val active by model.demoSos.collectAsState()
     var category by rememberSaveable { mutableStateOf(SosCategory.UNSPECIFIED) }
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    var cancelling by rememberSaveable { mutableStateOf<String?>(null) }
-    var configurationOpen by rememberSaveable { mutableStateOf(false) }
-    val latest = recent.firstOrNull()
-    val incident = recent.firstOrNull { it.id == selected } ?: latest
-    val gateway = setup?.isGateway == true
-    val canActivate = !busy && (latest == null || latest.state.terminal)
-    val verifiedLinks = network.links.count { it.phase == LinkPhase.CONNECTED }
-    val chooseSetup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-        it?.let(model::importSos)
-    }
+    val organizer = local?.deviceId == SosDemo.adminId
+    val nearby = network.links.count { it.phase == LinkPhase.CONNECTED }
 
     Column(
         Modifier.fillMaxSize().testTag("sos-screen").verticalScroll(rememberScrollState())
@@ -134,162 +124,123 @@ internal fun SosScreen(
         PageTitle("Emergency SOS", "Ask the organizers for help, even with no signal.")
         error?.let { Box(Modifier.padding(bottom = 12.dp)) { ErrorText(it) } }
 
-        if (gateway) {
-            // ── This phone is the event's gateway ─────────────────────────────────────────
+        if (organizer) {
+            OrganizerInbox(model)
+            return@Column
+        }
+
+        val sos = active
+        if (sos != null) {
+            // ── SOS is on ────────────────────────────────────────────────────────────────
+            val trail by remember { model.history(SosDemo.ADMIN_ID, 10) }.collectAsState(emptyList())
+            val sent = trail.firstOrNull { it.outgoing && it.body.startsWith("SOS from") && it.timestamp >= sos.at - 5_000 }
+            val received = sent?.status == StoredMessage.DELIVERED
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                Modifier.fillMaxWidth().padding(vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Radar(active = verifiedLinks > 0, modifier = Modifier.size(72.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Gateway", style = MaterialTheme.typography.headlineSmall)
-                    Text("Keep AirPing open on this phone.", style = MaterialTheme.typography.bodySmall, color = air.mute)
-                }
-            }
-            GroupTitle("Status")
-            Stat("Organizer system", backend)
-            Stat("Verified mesh links", "$verifiedLinks", live = verifiedLinks > 0, warn = verifiedLinks == 0)
-            QuietButton("Manage Nearby connections", openNearby, Modifier.padding(top = 8.dp))
-        } else {
-            val active = incident != null && incident === latest && !incident.state.terminal
-            if (active) {
-                // ── An SOS is live: show where it is ──────────────────────────────────────
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(20.dp)
-                ) {
-                    Radar(active = true, modifier = Modifier.size(72.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("SOS active", style = MaterialTheme.typography.headlineSmall)
-                        Text(
-                            "Keep AirPing open. Stay where you are if it's safe.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = air.mute
-                        )
-                    }
-                }
-            } else if (canActivate || latest == null) {
-                // ── Ready ─────────────────────────────────────────────────────────────────
-                Spacer(Modifier.height(20.dp))
-                HoldSosButton(enabled = canActivate) {
-                    selected = null
-                    model.activateSos(category)
-                }
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    "Delivery isn't guaranteed. If you can, call 112.",
-                    Modifier.fillMaxWidth(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = air.mute,
-                    textAlign = TextAlign.Center
-                )
-                GroupTitle("What's happening (optional)")
-                CategoryPills(category) { category = it }
-            }
-
-            if (incident != null) {
-                GroupTitle(if (active) "Progress" else "Last SOS · " + shortTime(incident.createdAt))
-                SosTimeline(incident.state, incident.createdAt, incident.acknowledgedAt)
-
-                val note = when {
-                    incident.cancelAt != null -> when {
-                        incident.state == SosState.CANCELLED -> "Cancellation accepted."
-                        incident.cancelReviewed -> "Cancellation reviewed by the organizer."
-                        incident.state == SosState.RESOLVED -> "The organizer resolved this incident."
-                        incident.cancelDelivered -> "Cancellation reached the gateway. Waiting for the organizer."
-                        else -> "Cancellation saved on this phone. Not delivered yet."
-                    }
-                    incident.state == SosState.GATEWAY_RECEIVED -> "Waiting for the organizer system to confirm."
-                    incident.state == SosState.QUEUED || incident.state == SosState.DELIVERY_UNCONFIRMED ->
-                        "It moves on as soon as a verified mesh path appears. Keep AirPing open."
-                    else -> null
-                }
-                note?.let {
+                Radar(active = true, modifier = Modifier.size(72.dp))
+                Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text("SOS active", style = MaterialTheme.typography.headlineMedium, color = air.ink)
                     Text(
-                        it,
-                        Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        if (received) "The organizer has it." else "Looking for a path to the organizer…",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = air.mute
+                        color = if (received) air.signal else air.mute
                     )
                 }
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    if ((incident.state == SosState.QUEUED || incident.state == SosState.DELIVERY_UNCONFIRMED) && verifiedLinks == 0) {
-                        QuietButton("Find people nearby", openNearby)
-                    }
-                    if (incident.cancelAt == null && incident.state != SosState.RESOLVED && incident.state != SosState.CANCELLED) {
-                        QuietButton("Report accidental activation", { cancelling = incident.id }, enabled = !busy, color = air.mute)
-                    }
-                }
             }
-
-            if (setup == null || !hasName || permissionsMissing) {
-                GroupTitle("Before it can be delivered")
-                if (setup == null) Stat("Organizer setup file", "missing", warn = true)
-                if (!hasName) Stat("Profile name", "missing", warn = true)
-                if (permissionsMissing) Stat("Nearby permissions", "missing", warn = true)
-                if (!hasName || permissionsMissing) QuietButton("Open Nearby setup", openNearby, Modifier.padding(top = 8.dp))
+            Stat("Sent", clockTime(sos.at))
+            Stat("Type", sos.category.label)
+            Stat("Organizer", if (received) "received" else "not yet", live = received)
+            Stat("Phones nearby", nearby.toString(), live = nearby > 0)
+            Text(
+                "Keep AirPing open. Stay where you are if it's safe.",
+                style = MaterialTheme.typography.bodySmall,
+                color = air.mute,
+                modifier = Modifier.padding(top = 16.dp)
+            )
+            InkButton("Stop SOS", model::stopSos, Modifier.fillMaxWidth().padding(top = 24.dp))
+        } else {
+            // ── Ready ────────────────────────────────────────────────────────────────────
+            Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                HoldSosButton(enabled = hasName) { model.sendSos(category) }
             }
-
-            if (recent.size > 1) {
-                GroupTitle("Earlier")
-                recent.forEach { row ->
-                    PressableRow({ selected = row.id }, Modifier.heightIn(min = 44.dp).hairlineBottom()) {
-                        Text(
-                            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(row.createdAt)),
-                            Modifier.weight(1f),
-                            style = Mono,
-                            color = if (row.id == incident?.id) air.ink else air.mute
-                        )
-                        Text(row.state.shortLabel, style = MaterialTheme.typography.bodySmall, color = air.mute)
-                    }
-                }
+            Text(
+                "Delivery isn't guaranteed. If you can, call 112.",
+                style = MaterialTheme.typography.bodySmall,
+                color = air.mute,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
+            )
+            CategoryPills(category) { category = it }
+            Spacer(Modifier.height(24.dp))
+            Stat("Phones nearby", nearby.toString(), live = nearby > 0)
+            if (!hasName) Stat("Profile name", "missing", warn = true)
+            if (permissionsMissing) Stat("Nearby permissions", "missing", warn = true)
+            if (!hasName || permissionsMissing || nearby == 0) {
+                QuietButton("Open Nearby", openNearby, Modifier.padding(top = 8.dp))
             }
         }
 
         GroupTitle("Organizer")
-        PressableRow({ configurationOpen = !configurationOpen }, Modifier.heightIn(min = 44.dp)) {
-            Text(
-                if (gateway) "Gateway provisioned" else if (setup != null) "Event gateway provisioned" else "SOS setup",
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium
-            )
-            val turn by animateFloatAsState(if (configurationOpen) -90f else 180f, label = "chevron")
-            Chevron(Modifier.size(16.dp).graphicsLayer { rotationZ = turn }, color = air.mute)
-        }
-        AnimatedVisibility(configurationOpen, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                local?.let {
-                    Text("This device", style = MaterialTheme.typography.labelSmall, color = air.mute)
-                    Text(it.deviceId.toString(), style = Mono)
-                }
-                LineButton(
-                    "Import SOS setup file",
-                    { chooseSetup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                    enabled = !busy
-                )
-            }
-        }
+        Text(
+            "SOS hops phone to phone over Bluetooth to the phone named ${SosDemo.ADMIN_NAME}, which puts it on the dashboard.",
+            style = MaterialTheme.typography.bodySmall,
+            color = air.mute
+        )
     }
+}
 
-    cancelling?.let { id ->
-        AirDialog(
-            title = "Report accidental activation?",
-            onDismiss = { cancelling = null },
-            confirm = { InkButton("Request cancellation", { cancelling = null; model.cancelSos(id) }) },
-            dismiss = { QuietButton("Keep SOS active", { cancelling = null }, color = air.mute) }
-        ) {
+/** The organizer phone (admin123): every SOS that reached it, and whether it's on the dashboard. */
+@Composable
+private fun OrganizerInbox(model: AirPingViewModel) {
+    val air = Air.colors
+    val inbox by model.organizerInbox.collectAsState()
+    val posted by model.posted.collectAsState()
+    val network by model.network.state.collectAsState()
+    val nearby = network.links.count { it.phase == LinkPhase.CONNECTED }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        Radar(active = true, modifier = Modifier.size(72.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Organizer", style = MaterialTheme.typography.headlineMedium, color = air.ink)
             Text(
-                "AirPing sends a cancellation request. The organizer decides whether to close the incident.",
+                "SOS from nearby phones goes straight to the dashboard.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = air.mute
             )
         }
     }
+    Stat("Phones nearby", nearby.toString(), live = nearby > 0)
+    Stat("Received", inbox.count { it.body.startsWith("SOS from") }.toString())
+    GroupTitle("Incoming")
+    if (inbox.isEmpty()) {
+        Text("Nothing yet.", style = MaterialTheme.typography.bodyMedium, color = air.mute)
+    }
+    inbox.forEach { message ->
+        val onDashboard = "${message.peerId}/${message.id}" in posted
+        Row(
+            Modifier.fillMaxWidth().hairlineBottom().padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(message.body, style = MaterialTheme.typography.bodyLarge, color = air.ink)
+                Text(clockTime(message.timestamp), style = Mono, color = air.mute)
+            }
+            Text(
+                if (onDashboard) "on dashboard" else "sending…",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (onDashboard) air.signal else air.mute
+            )
+        }
+    }
 }
 
-/** Short names for the timeline and the history list. */
 private val SosState.shortLabel: String
     get() = when (this) {
         SosState.QUEUED -> "Saved"

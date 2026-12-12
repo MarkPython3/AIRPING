@@ -90,6 +90,10 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE peerId = :peerId ORDER BY timestamp DESC, rowid DESC LIMIT :limit")
     fun observeMessages(peerId: String, limit: Int): Flow<List<StoredMessage>>
 
+    /** Demo SOS: received "SOS from …" / "SOS stopped by …" messages, newest first. */
+    @Query("SELECT * FROM messages WHERE outgoing = 0 AND body LIKE 'SOS %' ORDER BY timestamp DESC, rowid DESC LIMIT 200")
+    fun observeIncomingSos(): Flow<List<StoredMessage>>
+
     @Query("SELECT * FROM peers WHERE id = :peerId")
     fun observePeer(peerId: String): Flow<StoredPeer?>
 

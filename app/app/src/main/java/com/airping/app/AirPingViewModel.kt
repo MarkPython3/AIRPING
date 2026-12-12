@@ -29,6 +29,9 @@ import com.airping.app.transport.NearbyTransport
 import com.airping.app.sos.SosCategory
 import com.airping.app.sos.SosGatewayApi
 import com.airping.app.sos.SosService
+import com.airping.app.sos.SosDemo
+import com.airping.app.data.UserIdentity
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -96,6 +99,26 @@ class AirPingViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
 
+    // ── Hackathon demo SOS: a mesh message to admin123, which posts it to the dashboard ──
+
+    data class DemoSos(val at: Long, val category: SosCategory)
+
+    private val demoPrefs = app.getSharedPreferences("demo_sos", Application.MODE_PRIVATE)
+    private val demoSosState = MutableStateFlow(
+        demoPrefs.getLong("at", 0L).takeIf { it > 0 }?.let { at ->
+            val category = runCatching { SosCategory.valueOf(demoPrefs.getString("category", "")!!) }
+                .getOrDefault(SosCategory.values().first())
+            DemoSos(at, category)
+        }
+    )
+    /** This phone's own SOS, while it is on. */
+    val demoSos = demoSosState.asStateFlow()
+    private val postedState = MutableStateFlow(demoPrefs.getStringSet("posted", emptySet())!!.toSet())
+    /** On the organizer: received SOS messages, newest first. */
+    val organizerInbox = messages.incomingSos().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** On the organizer: inbox keys ("peer/id") already on the dashboard. */
+    val posted = postedState.asStateFlow()
+
     init {
         ContextCompat.registerReceiver(
             app, radioReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
@@ -105,6 +128,7 @@ class AirPingViewModel(app: Application) : AndroidViewModel(app) {
             ContextCompat.RECEIVER_EXPORTED
         )
         viewModelScope.launch { saveProfile { identities.initialize() } }
+        runDemoSos()
         viewModelScope.launch {
             combine(identity, foreground, permissionState) { me, visible, grants ->
                 me to (visible && grants.isNotEmpty() && grants.all { it.granted })
@@ -148,6 +172,55 @@ class AirPingViewModel(app: Application) : AndroidViewModel(app) {
                         delay(retry)
                     }
                 }
+            }
+        }
+    }
+
+    /** Hold-to-send finished: tell the organizer over the mesh (or post directly if this is the organizer). */
+    fun sendSos(category: SosCategory) {
+        val me = identity.value ?: return
+        val battery = getApplication<Application>().getSystemService(BatteryManager::class.java)
+            ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
+        if (!demoSend(me, SosDemo.alert(me.username.ifBlank { "Someone" }, category, battery))) {
+            sosErrorState.value = "AirPing is busy. Hold again in a moment."
+            return
+        }
+        val at = System.currentTimeMillis()
+        demoPrefs.edit().putLong("at", at).putString("category", category.name).apply()
+        demoSosState.value = DemoSos(at, category)
+        sosErrorState.value = null
+    }
+
+    fun stopSos() {
+        val me = identity.value ?: return
+        demoSend(me, SosDemo.stop(me.username.ifBlank { "Someone" }))
+        demoPrefs.edit().remove("at").remove("category").apply()
+        demoSosState.value = null
+    }
+
+    private fun demoSend(me: UserIdentity, text: String): Boolean {
+        if (me.deviceId != SosDemo.adminId) return network.send(SosDemo.ADMIN_ID, text)
+        val event = SosDemo.event(text, me.deviceId.toString(), System.currentTimeMillis()) ?: return false
+        viewModelScope.launch(Dispatchers.IO) { SosDemo.publish(event) }
+        return true
+    }
+
+    /** On the organizer phone: put every received SOS on the dashboard, retrying until it lands. */
+    private fun runDemoSos() = viewModelScope.launch {
+        combine(identity, messages.incomingSos()) { me, inbox ->
+            if (me?.deviceId == SosDemo.adminId) inbox else emptyList()
+        }.collectLatest { inbox ->
+            while (isActive) {
+                // Oldest first, so an alert always reaches the dashboard before its stop.
+                val pending = inbox.reversed().filter { "${it.peerId}/${it.id}" !in postedState.value }
+                if (pending.isEmpty()) break
+                for (message in pending) {
+                    val event = SosDemo.event(message.body, message.peerId, message.timestamp)
+                    if (event != null && !withContext(Dispatchers.IO) { SosDemo.publish(event) }) break
+                    postedState.value = postedState.value + "${message.peerId}/${message.id}"
+                    demoPrefs.edit().putStringSet("posted", postedState.value).apply()
+                }
+                delay(5_000)
             }
         }
     }

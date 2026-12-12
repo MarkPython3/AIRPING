@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirPing · SOS</title>
+<!--
+  Hackathon demo dashboard. No server, no install: open this file in any browser.
+  The phone named admin123 posts every SOS it receives over the mesh to the public
+  ntfy topic below; this page listens to it live. Anyone who knows the topic can read it.
+-->
+<style>
+  :root {
+    --paper: #000; --ink: #f5f5f6; --mute: #8e8e93; --faint: #55555a;
+    --hairline: #232325; --fill: #141415; --signal: #4fd787;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--paper); color: var(--ink);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 56px 32px 80px; }
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 40px; }
+  h1 { font-size: 40px; line-height: 1.05; letter-spacing: -0.025em; font-weight: 600; }
+  .sub { color: var(--mute); margin-top: 8px; }
+  .status { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 13px; white-space: nowrap; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+  .live .dot { background: var(--signal); box-shadow: 0 0 0 0 rgba(79,215,135,.5); animation: beat 2s ease-out infinite; }
+  @keyframes beat { to { box-shadow: 0 0 0 8px rgba(79,215,135,0); } }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--hairline); margin-bottom: 40px; }
+  .stat { padding: 16px 0; }
+  .stat b { display: block; font-size: 32px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--mute); font-size: 13px; }
+  .stat.on b { color: var(--signal); }
+  h2 { font-size: 13px; font-weight: 500; color: var(--mute); letter-spacing: 0.01em; padding-bottom: 12px; border-bottom: 1px solid var(--hairline); }
+  ul { list-style: none; padding: 0; }
+  li {
+    display: grid; grid-template-columns: 10px 1fr auto; gap: 16px; align-items: center;
+    padding: 18px 0; border-bottom: 1px solid var(--hairline);
+    animation: rise .42s cubic-bezier(.2,.9,.25,1);
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+  li .dot { width: 8px; height: 8px; }
+  li.active .dot { background: var(--signal); animation: beat 2s ease-out infinite; }
+  .name { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+  .meta { color: var(--mute); font-size: 14px; margin-top: 2px; }
+  .time { font: 13px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--mute); text-align: right; }
+  .time em { display: block; font-style: normal; margin-top: 6px; }
+  li.active .time em { color: var(--signal); }
+  li.stopped { opacity: .45; }
+  .empty { color: var(--faint); padding: 24px 0; }
+  button {
+    font: inherit; font-size: 13px; color: var(--mute); background: none;
+    border: 1px solid var(--hairline); border-radius: 999px; padding: 6px 14px; cursor: pointer;
+  }
+  button:hover { color: var(--ink); border-color: var(--faint); }
+  button:active { transform: scale(.97); }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  @media (max-width: 560px) { header { flex-direction: column; align-items: flex-start; } h1 { font-size: 32px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Emergency SOS</h1>
+      <p class="sub">Alerts relayed phone to phone over Bluetooth, then to here by the organizer phone.</p>
+    </div>
+    <div style="display:flex; gap:16px; align-items:center">
+      <button id="sound">Sound on</button>
+      <div class="status" id="status"><span class="dot"></span><span id="statusText">Connecting</span></div>
+    </div>
+  </header>
+
+  <section class="stats">
+    <div class="stat" id="activeStat"><b id="activeCount">0</b><span>active</span></div>
+    <div class="stat"><b id="stoppedCount">0</b><span>stopped</span></div>
+    <div class="stat"><b id="peopleCount">0</b><span>people</span></div>
+  </section>
+
+  <h2>Alerts</h2>
+  <ul id="list"></ul>
+  <p class="empty" id="empty">No SOS yet. Hold the SOS button on any phone.</p>
+</main>
+
+<script>
+  const TOPIC = "airping-hackstage-demo-k7q2"; // same as SosDemo.TOPIC in the app
+  const people = new Map(); // fromId -> { name, category, battery, at, stoppedAt }
+  let sound = true;
+  let primed = false; // don't beep for history loaded on open
+
+  const $ = (id) => document.getElementById(id);
+  const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+  function apply(event) {
+    const key = event.fromId || event.name;
+    const person = people.get(key) || { name: event.name };
+    if (event.kind === "sos") {
+      if (person.at && person.at >= event.at) return;
+      Object.assign(person, { name: event.name, category: event.category, battery: event.battery, at: event.at, stoppedAt: null });
+      if (primed) beep();
+    } else if (event.kind === "stop") {
+      if (!person.at || event.at < person.at) return;
+      person.stoppedAt = event.at;
+    } else return;
+    people.set(key, person);
+    render();
+  }
+
+  function render() {
+    const rows = [...people.values()].filter((p) => p.at)
+      .sort((a, b) => (!!a.stoppedAt - !!b.stoppedAt) || b.at - a.at);
+    const active = rows.filter((p) => !p.stoppedAt).length;
+    $("activeCount").textContent = active;
+    $("stoppedCount").textContent = rows.length - active;
+    $("peopleCount").textContent = rows.length;
+    $("activeStat").classList.toggle("on", active > 0);
+    $("empty").hidden = rows.length > 0;
+    document.title = active ? `(${active}) AirPing · SOS` : "AirPing · SOS";
+    $("list").replaceChildren(...rows.map((p) => {
+      const li = document.createElement("li");
+      li.className = p.stoppedAt ? "stopped" : "active";
+      const dot = document.createElement("span"); dot.className = "dot";
+      const body = document.createElement("div");
+      const name = document.createElement("div"); name.className = "name"; name.textContent = p.name;
+      const meta = document.createElement("div"); meta.className = "meta";
+      meta.textContent = `${p.category} · battery ${p.battery}`;
+      body.append(name, meta);
+      const t = document.createElement("div"); t.className = "time";
+      t.textContent = time(p.at);
+      const state = document.createElement("em");
+      state.textContent = p.stoppedAt ? `stopped ${time(p.stoppedAt)}` : "needs help";
+      t.append(state);
+      li.append(dot, body, t);
+      return li;
+    }));
+  }
+
+  let audio;
+  function beep() {
+    if (!sound) return;
+    try {
+      audio ||= new AudioContext();
+      for (const [i, f] of [[0, 880], [0.18, 880], [0.36, 1175]]) {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = f; o.connect(g); g.connect(audio.destination);
+        const t = audio.currentTime + i;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+        o.start(t); o.stop(t + 0.16);
+      }
+    } catch {}
+  }
+  $("sound").onclick = () => {
+    sound = !sound;
+    $("sound").textContent = sound ? "Sound on" : "Sound off";
+    if (sound) { audio ||= new AudioContext(); audio.resume(); }
+  };
+
+  function setStatus(live, text) {
+    $("status").classList.toggle("live", live);
+    $("statusText").textContent = text;
+  }
+
+  // Live stream; on open it replays the last 12 hours so a refresh keeps the list.
+  function connect() {
+    const source = new EventSource(`https://ntfy.sh/${TOPIC}/sse?since=12h`);
+    source.onopen = () => { setStatus(true, "Live"); setTimeout(() => (primed = true), 1500); };
+    source.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.event !== "message") return;
+        apply(JSON.parse(msg.message));
+      } catch {}
+    };
+    source.onerror = () => setStatus(false, "Reconnecting");
+  }
+  render();
+  connect();
+</script>
+</body>
+</html>
