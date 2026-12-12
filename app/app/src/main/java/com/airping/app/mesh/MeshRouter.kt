@@ -55,6 +55,13 @@ class MeshRouter(
     private var nextSosWindow = Long.MIN_VALUE
     private var finalSosFrames = 0
 
+    /** Location, group chat and meeting traffic. See [MeshExtensions]. */
+    val extensions = MeshExtensions(
+        self, store, now, nextId,
+        saveLocal = { savePacket(it, QueueKind.LOCAL) },
+        relay = { neighbor, packet -> queueRelay(neighbor, packet) }
+    )
+
     fun connect(peer: UUID) {
         if (peer != self && peer != MeshCodec.NIL && links.size < MAX_NEIGHBORS) {
             links.putIfAbsent(peer, mutableMapOf())
@@ -105,6 +112,9 @@ class MeshRouter(
             !MeshCodec.isCurrent(packet, time) ->
                 if (packet.expiresAt <= time) ReceiveResult.EXPIRED else ReceiveResult.INVALID
             packet.sender == self -> ReceiveResult.DUPLICATE
+            // Location, group and meeting packets for this phone, or flooded to everyone.
+            packet.type == MeshType.EXTENSION && (packet.recipient == self || packet.recipient == MeshCodec.NIL) ->
+                store.transaction { extensions.receive(neighbor, packet) }
             packet.recipient == self && packet.type.isSos && !allowFinalSos() -> ReceiveResult.QUEUE_FULL
             packet.recipient == self -> store.transaction {
                 when (packet.type) {
@@ -151,6 +161,7 @@ class MeshRouter(
         val kind = when (packet.type) {
             MeshType.DIRECT_MESSAGE -> QueueKind.RELAY_TEXT
             MeshType.ACKNOWLEDGEMENT -> QueueKind.RELAY_ACK
+            MeshType.EXTENSION -> QueueKind.RELAY_TEXT
             else -> QueueKind.SOS_RELAY
         }
         if (previous == null) {

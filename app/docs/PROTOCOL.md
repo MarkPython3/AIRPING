@@ -68,3 +68,25 @@ The payload is unpadded base64url. For participant requests it contains a 384-by
 The encrypted bodies use UTF-8 JSON. An alert body contains the incident UUID, participant UUID, display name, category, creation and expiration, optional battery, version and random capability. Cancellation carries the same immutable alert body with a request revision of 1. Gateway responses carry the highest request revision saved at the gateway and the highest backend revision it knows. Organizer states include the stored acknowledgement timestamp when applicable. Recipients ignore older backend revisions and may accept late replies with a newer revision even after the initial send window expires. The participant confirms a backend revision with an encrypted message that includes the incident capability. [SOS operations](SOS.md) and [security details](../SECURITY.md).
 
 Backend revisions additionally carry a detached SHA-256 RSA signature in `backendSignature`. The app uses the separately provisioned backend authority public key to verify it. Sign the newline-separated UTF-8 bytes of the literal `AIRPING-SOS-STATUS/1`, alert UUID, participant UUID, status name, numeric backend revision, acknowledgement timestamp or 0, cancellation-pending flag as 0 or 1, and cancellation revision, with no trailing newline. The gateway-level request revision remains covered by the enclosing gateway signature.
+
+## Location, group chat and meeting extension (code 5)
+
+Code 5 carries every location, group chat and meeting message, so these features never use the chat, receipt or SOS codes. It is taken from the reserved range above. Code 4 stays reserved (the `reserved-type` fixture), as do 6 and 7. The SOS rule `code >= 8` is unchanged. Code 5 is never `CRITICAL` priority, and relays treat it like chat (`RELAY_TEXT` queue, same hop and lifetime rules).
+
+The payload is `<sub-type>:<body>`. Each sub-type has its own envelope rules (see `protocol/Extension.kt`):
+
+| Sub-type | Name | Recipient | Reference | Body |
+| --- | --- | --- | --- | --- |
+| `B` | Broadcast | none (flooded once per node) | none | text |
+| `LQ` | Location request | target | none | empty |
+| `LU` | Location update | requester | the request | `lat,lon,accuracy,fixTime` or `unavailable` |
+| `GI` | Group invite | invitee | none | `groupId\|name\|id=name;…` |
+| `GJ` | Group answer | inviter | none | `groupId\|yes or no\|name` |
+| `GU` | Group members | each member | none | `groupId\|name\|id=name;…` |
+| `GL` | Group leave | each member | none | `groupId` |
+| `GM` | Group message | each member, same packet id | none | `groupId\|senderName\|text` |
+| `GA` | Group receipt | sender | the message | `groupId` |
+| `MR` | Meet request | each person asked | none | `meetingId\|groupId or empty\|name` |
+| `MA` | Meet answer | requester | none | `meetingId\|yes\|lat,lon,accuracy,fixTime`, `meetingId\|no` or `meetingId\|nofix` |
+| `MP` | Meeting point | each person who accepted | none | `meetingId\|lat,lon\|id=lat,lon;…` |
+| `MC` | Meet cancel | the others | none | `meetingId` |

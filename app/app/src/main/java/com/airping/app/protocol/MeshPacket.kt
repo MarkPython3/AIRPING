@@ -9,6 +9,9 @@ import java.util.UUID
 
 enum class MeshType(val code: Int) {
     HELLO(1), DIRECT_MESSAGE(2), ACKNOWLEDGEMENT(3),
+    // Location, group chat and meeting features share one code. The payload starts with a
+    // sub-type (see Extension.kt). Code 4 stays reserved, and every code from 8 up is SOS.
+    EXTENSION(5),
     SOS_ALERT(8), SOS_GATEWAY_ACK(9), SOS_BACKEND_ACK(10), SOS_OPERATOR_ACK(11),
     SOS_STATUS_UPDATE(12), SOS_CANCEL(13), SOS_CONFIRM(14);
 
@@ -124,6 +127,7 @@ object MeshCodec {
                 packet.priority == MeshPriority.NORMAL && packet.acknowledgement == null &&
                 MessageCodec.validName(packet.payload)
         }
+        if (packet.type == MeshType.EXTENSION) return Ext.valid(packet)
         if (packet.recipient == NIL || packet.maxHops !in 1..MAX_HOPS ||
             packet.hopCount !in 0..packet.maxHops
         ) return false

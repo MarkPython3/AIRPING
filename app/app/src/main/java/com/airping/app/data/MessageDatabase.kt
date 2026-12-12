@@ -17,6 +17,11 @@ import androidx.room.RoomDatabase
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.airping.app.groups.GroupDao
+import com.airping.app.groups.StoredGroup
+import com.airping.app.groups.StoredGroupMember
+import com.airping.app.groups.StoredGroupMessage
+import com.airping.app.groups.StoredGroupReceipt
 import com.airping.app.sos.GatewaySos
 import com.airping.app.sos.ParticipantSos
 import com.airping.app.sos.SosDao
@@ -121,13 +126,18 @@ interface MessageDao {
 }
 
 @Database(
-    entities = [StoredPeer::class, StoredMessage::class, StoredMeshPacket::class, ParticipantSos::class, GatewaySos::class],
-    version = 3
+    entities = [
+        StoredPeer::class, StoredMessage::class, StoredMeshPacket::class, ParticipantSos::class, GatewaySos::class,
+        // Group chats (version 4).
+        StoredGroup::class, StoredGroupMember::class, StoredGroupMessage::class, StoredGroupReceipt::class
+    ],
+    version = 4
 )
 abstract class MessageDatabase : RoomDatabase() {
     abstract fun messages(): MessageDao
     abstract fun mesh(): MeshDao
     abstract fun sos(): SosDao
+    abstract fun groups(): GroupDao
 
     companion object {
         internal val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -172,7 +182,7 @@ abstract class MessageDatabase : RoomDatabase() {
         fun get(context: Context): MessageDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, MessageDatabase::class.java, "airping_messages.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, GroupDao.MIGRATION_3_4).build().also { instance = it }
         }
     }
 }

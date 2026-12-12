@@ -134,7 +134,9 @@ fun AirPingApp(
                 },
                 label = "chat"
             ) { chat ->
-                if (chat != null) {
+                if (chat != null && chat.startsWith(GroupChatPrefix)) {
+                    GroupChatScreen(model, chat.removePrefix(GroupChatPrefix), chatName, onBack = { chatId = null })
+                } else if (chat != null) {
                     ChatScreen(
                         model, chat, chatName,
                         network.links.any { it.peerId == chat && it.phase == LinkPhase.CONNECTED },
@@ -162,6 +164,8 @@ fun AirPingApp(
                 }
             }
         }
+        // Meeting requests and the open meeting, over everything else.
+        if (me != null) MeetLayer(model)
     }
 
     if (showRationale) {

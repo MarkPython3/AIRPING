@@ -7,6 +7,8 @@ import com.airping.app.diagnostics.logLine
 import com.airping.app.mesh.MeshRouter
 import com.airping.app.mesh.MeshStore
 import com.airping.app.mesh.ReceiveResult
+import com.airping.app.protocol.Ext
+import com.airping.app.protocol.LocationFix
 import com.airping.app.protocol.MeshCodec
 import com.airping.app.protocol.MeshPacket
 import com.airping.app.protocol.MeshType
@@ -20,7 +22,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -37,7 +41,9 @@ class NetworkController(
     private val monotonicTime: () -> Long = android.os.SystemClock::elapsedRealtime,
     private val limits: NeighborLimits = NeighborLimits(),
     jitter: (Long) -> Long = { Random.nextLong(it + 1) },
-    private val receiveSos: suspend (MeshPacket) -> ReceiveResult = { ReceiveResult.INVALID }
+    private val receiveSos: suspend (MeshPacket) -> ReceiveResult = { ReceiveResult.INVALID },
+    /** Location, group and meeting hooks. See [ExtensionHooks]. */
+    private val hooks: ExtensionHooks = ExtensionHooks()
 ) {
     private val queue = Channel<suspend () -> Unit>(128)
     private val candidates = PeerCandidates(monotonicTime, jitter)
@@ -71,6 +77,7 @@ class NetworkController(
             stopSession()
             mesh = identity?.let {
                 MeshRouter(it.deviceId, meshStore, System::currentTimeMillis, monotonicTime, receiveSos = receiveSos)
+                    .also(::wireExtensions)
             }
         }
         profile = identity
@@ -158,6 +165,53 @@ class NetworkController(
             problem("Message could not be queued. Check the recipient, message or queue capacity.")
         }
         refreshMesh()
+    }
+
+    // ─── Location, group chat and meeting (additive; see MeshExtensions) ────────
+
+    private val mutableFeatures = MutableSharedFlow<MeshFeatureEvent>(extraBufferCapacity = 256)
+
+    /** Everything the extension traffic delivers. See [MeshFeatureEvent]. */
+    val featureEvents = mutableFeatures.asSharedFlow()
+
+    /** Floods [body] to every device within reach. */
+    fun broadcast(body: String) = submit {
+        mesh?.extensions?.broadcast(body) ?: return@submit
+        refreshMesh()
+    }
+
+    /** Asks [peerId] for its coordinates. The answer arrives as [MeshFeatureEvent.Location]. */
+    fun requestLocation(peerId: String) = submit {
+        val target = MessageCodec.parseId(peerId) ?: return@submit
+        mesh?.extensions?.requestLocation(target) ?: return@submit
+        refreshMesh()
+    }
+
+    /** Group and meeting traffic. [id] lets one group message keep the same id for every member. */
+    fun sendExtension(kind: Ext, recipient: UUID, body: String, id: UUID = UUID.randomUUID()) = submit {
+        val extensions = mesh?.extensions ?: return@submit
+        if (extensions.send(kind, recipient, body, id = id) == null) {
+            // The send queue holds 64 packets and a group message takes one per member.
+            problem("A group or meeting message could not be queued. Wait a moment and try again.")
+            return@submit
+        }
+        refreshMesh()
+    }
+
+    private fun wireExtensions(router: MeshRouter) {
+        val ext = router.extensions
+        ext.locationProvider = hooks.locationProvider
+        ext.onBroadcast = { packet ->
+            mutableFeatures.tryEmit(
+                MeshFeatureEvent.Broadcast(packet.sender, packet.id, Ext.body(packet), packet.createdAt, packet.hopCount)
+            )
+        }
+        ext.onLocationUpdate = { packet ->
+            mutableFeatures.tryEmit(
+                MeshFeatureEvent.Location(packet.sender, packet.acknowledgement ?: packet.id, LocationFix.parse(Ext.body(packet)))
+            )
+        }
+        ext.onApp = { kind, packet -> mutableFeatures.tryEmit(MeshFeatureEvent.App(kind, packet)) }
     }
 
     fun close() {
@@ -409,6 +463,7 @@ class NetworkController(
         val result = mesh?.receiveDecoded(peer, decoded)
         trace("mesh_result", "msg" to decoded?.id, "type" to decoded?.type, "result" to result)
         if (decoded?.type?.isSos == true) return
+        if (decoded?.type == MeshType.EXTENSION) return
         if (result == ReceiveResult.DELIVERED) event("Final recipient acknowledged stored text")
         if (result == ReceiveResult.RECEIVED) event("Text received and stored")
     }

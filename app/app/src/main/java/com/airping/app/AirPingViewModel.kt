@@ -19,6 +19,7 @@ import com.airping.app.data.MessageRepository
 import com.airping.app.data.RoomMeshStore
 import com.airping.app.diagnostics.AirLog
 import com.airping.app.diagnostics.logLine
+import com.airping.app.features.AirPingFeatures
 import com.airping.app.network.NearbyPermissions
 import com.airping.app.network.NetworkController
 import com.airping.app.network.PermissionStatus
@@ -78,9 +79,17 @@ class AirPingViewModel(app: Application) : AndroidViewModel(app) {
     val sosBusy = sosBusyState.asStateFlow()
     val gatewayBackend = backendState.asStateFlow()
 
+    /** Location, gateway positions, group chats and meeting points. See [AirPingFeatures]. */
+    internal val features: AirPingFeatures = AirPingFeatures(app, viewModelScope, database, identity) { network }
+
     val network = NetworkController(
-        NearbyTransport(app, log), messages, meshStore, viewModelScope, log, receiveSos = sos::receive
+        NearbyTransport(app, log), messages, meshStore, viewModelScope, log, receiveSos = sos::receive,
+        hooks = features.hooks
     )
+
+    init {
+        features.start()
+    }
 
     private val radioReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -326,6 +335,7 @@ class AirPingViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         getApplication<Application>().unregisterReceiver(radioReceiver)
+        features.stop()
         network.close()
         super.onCleared()
     }

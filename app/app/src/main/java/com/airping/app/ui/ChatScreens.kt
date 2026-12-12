@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.airping.app.AirPingViewModel
 import com.airping.app.data.Conversation
 import com.airping.app.data.StoredMessage
+import com.airping.app.features.AirPingFeatures
 import com.airping.app.mesh.ChatDelivery
 import com.airping.app.protocol.MessageCodec
 import com.airping.app.ui.theme.Air
@@ -78,7 +79,9 @@ internal fun ConversationsScreen(
 ) {
     val conversations by model.conversations.collectAsState()
     val identity by model.identity.collectAsState()
-    ConversationsContent(conversations, identity?.deviceId, openChat, openNearby)
+    ConversationsContent(conversations, identity?.deviceId, openChat, openNearby) {
+        GroupsSection(model, openChat)
+    }
 }
 
 @Composable
@@ -86,7 +89,9 @@ internal fun ConversationsContent(
     conversations: List<Conversation>,
     myId: UUID?,
     openChat: (String, String) -> Unit,
-    openNearby: () -> Unit
+    openNearby: () -> Unit,
+    /** Shown under the title, above the chats. Group chats use it. */
+    groups: (@Composable () -> Unit)? = null
 ) {
     var addressing by rememberSaveable { mutableStateOf(false) }
     var address by rememberSaveable { mutableStateOf("") }
@@ -96,6 +101,7 @@ internal fun ConversationsContent(
                 QuietButton("By ID", { addressing = true })
             }
         }
+        if (groups != null) item(key = "groups") { groups() }
         if (conversations.isEmpty()) {
             item(key = "empty") {
                 Column(
@@ -205,7 +211,8 @@ internal fun ChatScreen(
         canLoadMore = history.size >= limit,
         loadMore = { limit += 100 },
         send = { model.network.send(peerId, it) },
-        onBack = onBack
+        onBack = onBack,
+        headerAction = { QuietButton("Meet", { model.features.meetPeer(peerId) }) }
     )
 }
 
@@ -220,7 +227,9 @@ internal fun ChatContent(
     loadMore: () -> Unit,
     send: (String) -> Boolean,
     onBack: () -> Unit,
-    initialDraft: String = ""
+    initialDraft: String = "",
+    /** Shown at the end of the header. The one-to-one chat puts its Meet button here. */
+    headerAction: (@Composable () -> Unit)? = null
 ) {
     var draft by rememberSaveable(key) { mutableStateOf(initialDraft) }
     val canSend = MessageCodec.validText(draft)
@@ -290,6 +299,7 @@ internal fun ChatContent(
                     color = if (connected) air.signal else air.mute
                 )
             }
+            headerAction?.invoke()
         }
 
         // Conversation
@@ -447,6 +457,11 @@ private fun MessageBubble(
     modifier: Modifier = Modifier
 ) {
     val air = Air.colors
+    // A local meeting line ("Meeting point set"), never sent: a quiet centred line, not a bubble.
+    if (message.status == AirPingFeatures.EVENT) {
+        Box(modifier) { EventLine(message.body, message.timestamp) }
+        return
+    }
     val mine = message.outgoing
     // Consecutive messages from one side read as a single block: inner corners tighten.
     val big = 20.dp

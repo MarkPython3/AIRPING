@@ -1,6 +1,7 @@
 
 package com.airping.app
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -11,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -22,6 +24,18 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model by lazy { ViewModelProvider(this)[AirPingViewModel::class.java] }
+
+    // Meeting points need GPS. Asked once per launch.
+    private var askedForLocation = false
+    private val locationPrompt = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        model.features.location.start()
+    }
+
+    private fun askForLocation() {
+        if (askedForLocation || model.features.location.permitted) return
+        askedForLocation = true
+        locationPrompt.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +61,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         refreshPermissions()
         model.setForeground(true)
+        askForLocation()
     }
 
     override fun onResume() {
