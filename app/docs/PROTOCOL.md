@@ -42,3 +42,19 @@ Direct text uses a fresh UUID. An ACK uses the text UUID so a matching duplicate
 The recipient writes the conversation row and queues its ACK in one durable transaction. The original sender accepts an ACK only for a matching outstanding packet with the expected recipient, reference, timestamps, limit and priority. A retransmission uses the same ID. The ACK confirms storage on the recipient, and its route can differ from the text's. Relay acceptance can update forwarding status only.
 
 [Reference fixtures](../protocol/v2/fixtures.json) contain complete frames as hex alongside the decoded fields and samples that must be rejected. Their JSON format is for tests and does not go on the wire. See [security](../SECURITY.md) for current trust and confidentiality limits.
+
+## Extension types: broadcast and coordinate requests
+
+These types use the same binary layout and relay rules as above. Code 4 stays reserved and rejected. Code 5, listed above as a reserved location update, is now used as described here.
+
+| Code | Type | Constraints |
+| --- | --- | --- |
+| 8 | BROADCAST | All-zero recipient and reference, nonblank payload, maximum hops 1–8. No receipt. |
+| 9 | LOCATION_REQUEST | Nonzero recipient (the device asked), all-zero reference, empty payload, maximum hops 1–8. No receipt. The reply is the confirmation. |
+| 5 | LOCATION_UPDATE | Nonzero recipient (the requester), reference equal to the request's packet ID, nonblank payload, maximum hops 1–8. |
+
+**Broadcast.** The origin sends to every neighbor. Each node that sees a broadcast for the first time hands it to the app, then relays it to its other neighbors while `hopCount < maxHops`. A node identifies a broadcast by type, origin and ID and ignores repeats. The origin never receives its own broadcast. A node at the hop limit still delivers the broadcast but does not relay it.
+
+**Coordinate request.** The requester sends LOCATION_REQUEST to the target UUID. Relays treat it like a direct message. The target answers once, with a LOCATION_UPDATE addressed to the requester, even when it has no position. The default lifetime for both is 60 seconds. The requester accepts an update only from the device it asked and only for a request that is still outstanding, then drops the request from its queue.
+
+**Update payload.** UTF-8 text `latitude,longitude,accuracyMeters,fixTimeMillis`, for example `44.426800,26.102500,8.0,1800000000000`. Latitude and longitude are decimal degrees with six places, accuracy is in meters, and the fix time is Unix milliseconds. The word `unavailable` means the device has no usable position.

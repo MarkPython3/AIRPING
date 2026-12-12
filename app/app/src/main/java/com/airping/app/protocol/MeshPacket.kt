@@ -5,7 +5,14 @@ import java.nio.CharBuffer
 import java.nio.charset.CharacterCodingException
 import java.util.UUID
 
-enum class MeshType(val code: Int) { HELLO(1), DIRECT_MESSAGE(2), ACKNOWLEDGEMENT(3) }
+/**
+ * BROADCAST (8), LOCATION_REQUEST (9) and LOCATION_UPDATE (5) are extension types. Code 4 stays
+ * reserved and rejected. See "Extension types" in docs/PROTOCOL.md.
+ */
+enum class MeshType(val code: Int) {
+    HELLO(1), DIRECT_MESSAGE(2), ACKNOWLEDGEMENT(3),
+    LOCATION_UPDATE(5), BROADCAST(8), LOCATION_REQUEST(9)
+}
 enum class MeshPriority(val code: Int) { NORMAL(0), HIGH(1) }
 
 /** The envelope is platform-neutral. Only a transmitting node increments hopCount. */
@@ -110,9 +117,22 @@ object MeshCodec {
                 packet.priority == MeshPriority.NORMAL && packet.acknowledgement == null &&
                 MessageCodec.validName(packet.payload)
         }
+        if (packet.type == MeshType.BROADCAST) {
+            // No single recipient: every node floods it once within the hop budget.
+            return packet.recipient == NIL && packet.maxHops in 1..MAX_HOPS &&
+                packet.hopCount in 0..packet.maxHops && packet.acknowledgement == null &&
+                packet.payload.isNotBlank()
+        }
         if (packet.recipient == NIL || packet.maxHops !in 1..MAX_HOPS ||
             packet.hopCount !in 0..packet.maxHops
         ) return false
+        // The reply to a request names the request in the acknowledgement field.
+        if (packet.type == MeshType.LOCATION_REQUEST) {
+            return packet.acknowledgement == null && packet.payload.isEmpty()
+        }
+        if (packet.type == MeshType.LOCATION_UPDATE) {
+            return packet.acknowledgement != null && packet.payload.isNotBlank()
+        }
         return if (packet.type == MeshType.DIRECT_MESSAGE) {
             packet.acknowledgement == null && packet.payload.isNotBlank()
         } else {

@@ -6,6 +6,7 @@ import com.airping.app.diagnostics.logLine
 import com.airping.app.mesh.MeshRouter
 import com.airping.app.mesh.MeshStore
 import com.airping.app.mesh.ReceiveResult
+import com.airping.app.protocol.LocationFix
 import com.airping.app.protocol.MeshCodec
 import com.airping.app.protocol.MeshPacket
 import com.airping.app.protocol.MeshType
@@ -19,7 +20,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -35,7 +38,9 @@ class NetworkController(
     private val log: ((String) -> Unit)? = null,
     private val monotonicTime: () -> Long = android.os.SystemClock::elapsedRealtime,
     private val limits: NeighborLimits = NeighborLimits(),
-    jitter: (Long) -> Long = { Random.nextLong(it + 1) }
+    jitter: (Long) -> Long = { Random.nextLong(it + 1) },
+    /** Supplies this device's LocationFix text when another device requests our coordinates. */
+    private val locationProvider: (() -> String?)? = null
 ) {
     private val queue = Channel<suspend () -> Unit>(128)
     private val candidates = PeerCandidates(monotonicTime, jitter)
@@ -69,6 +74,7 @@ class NetworkController(
             stopSession()
             mesh = identity?.let {
                 MeshRouter(it.deviceId, meshStore, System::currentTimeMillis, monotonicTime)
+                    .also(::wireFeatures)
             }
         }
         profile = identity
@@ -142,6 +148,42 @@ class NetworkController(
             problem("Message could not be queued. Check the recipient, message or queue capacity.")
         }
         refreshMesh()
+    }
+
+    /** Floods [body] to every device within reach. Receivers get it as [MeshFeatureEvent.Broadcast]. */
+    fun broadcast(body: String) = submit {
+        val router = mesh ?: return@submit
+        if (router.broadcast(body) == null) problem("Broadcast could not be queued. Check the text or queue capacity.")
+        refreshMesh()
+    }
+
+    /** Asks the device [peerId] for its coordinates. The answer arrives as [MeshFeatureEvent.Location]. */
+    fun requestLocation(peerId: String) = submit {
+        val target = MessageCodec.parseId(peerId) ?: return@submit
+        val router = mesh ?: return@submit
+        if (router.requestLocation(target) == null) {
+            problem("Location request could not be queued. Check the device id or queue capacity.")
+        }
+        refreshMesh()
+    }
+
+    private val mutableFeatures = MutableSharedFlow<MeshFeatureEvent>(extraBufferCapacity = 64)
+    val featureEvents = mutableFeatures.asSharedFlow()
+
+    private fun wireFeatures(router: MeshRouter) {
+        router.locationProvider = locationProvider
+        router.onBroadcast = { packet ->
+            mutableFeatures.tryEmit(
+                MeshFeatureEvent.Broadcast(packet.sender, packet.id, packet.payload, packet.createdAt, packet.hopCount)
+            )
+        }
+        router.onLocationUpdate = { packet ->
+            mutableFeatures.tryEmit(
+                MeshFeatureEvent.Location(
+                    packet.sender, packet.acknowledgement ?: packet.id, LocationFix.parse(packet.payload)
+                )
+            )
+        }
     }
 
     fun close() {
@@ -375,8 +417,9 @@ class NetworkController(
         val peer = link.peerId?.let(MessageCodec::parseId) ?: return
         val result = mesh?.receiveDecoded(peer, decoded)
         trace("mesh_result", "msg" to decoded?.id, "type" to decoded?.type, "result" to result)
-        if (result == ReceiveResult.DELIVERED) event("Final recipient acknowledged stored text")
-        if (result == ReceiveResult.RECEIVED) event("Text received and stored")
+        val chatPacket = decoded?.type == MeshType.DIRECT_MESSAGE || decoded?.type == MeshType.ACKNOWLEDGEMENT
+        if (result == ReceiveResult.DELIVERED && chatPacket) event("Final recipient acknowledged stored text")
+        if (result == ReceiveResult.RECEIVED && chatPacket) event("Text received and stored")
     }
 
     private suspend fun identify(link: PeerLink, hello: MeshPacket) {

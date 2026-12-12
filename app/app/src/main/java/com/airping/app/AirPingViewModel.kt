@@ -17,6 +17,7 @@ import com.airping.app.data.MessageRepository
 import com.airping.app.data.RoomMeshStore
 import com.airping.app.diagnostics.AirLog
 import com.airping.app.diagnostics.logLine
+import com.airping.app.location.DeviceLocationSource
 import com.airping.app.network.NearbyPermissions
 import com.airping.app.network.NetworkController
 import com.airping.app.network.PermissionStatus
@@ -50,8 +51,11 @@ class AirPingViewModel(app: Application) : AndroidViewModel(app) {
         emit(null)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    private val deviceLocation = DeviceLocationSource(app)
+
     val network = NetworkController(
-        NearbyTransport(app, log), messages, RoomMeshStore(database), viewModelScope, log
+        NearbyTransport(app, log), messages, RoomMeshStore(database), viewModelScope, log,
+        locationProvider = deviceLocation::current
     )
 
     private val radioReceiver = object : BroadcastReceiver() {
@@ -135,6 +139,7 @@ class AirPingViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         getApplication<Application>().unregisterReceiver(radioReceiver)
+        deviceLocation.stop()
         network.close()
         super.onCleared()
     }

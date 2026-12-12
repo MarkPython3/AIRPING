@@ -1,5 +1,6 @@
 package com.airping.app.mesh
 
+import com.airping.app.protocol.LocationFix
 import com.airping.app.protocol.MeshCodec
 import com.airping.app.protocol.MeshPacket
 import com.airping.app.protocol.MeshPriority
@@ -103,11 +104,14 @@ class MeshRouter(
             !MeshCodec.isCurrent(packet, time) ->
                 if (packet.expiresAt <= time) ReceiveResult.EXPIRED else ReceiveResult.INVALID
             packet.sender == self -> ReceiveResult.DUPLICATE
+            packet.type == MeshType.BROADCAST -> store.transaction { receiveBroadcast(neighbor, packet) }
             packet.recipient == self -> store.transaction {
                 when (packet.type) {
                     MeshType.DIRECT_MESSAGE -> receiveText(packet)
                     MeshType.ACKNOWLEDGEMENT -> receiveAcknowledgement(packet)
-                    MeshType.HELLO -> ReceiveResult.INVALID
+                    MeshType.LOCATION_REQUEST -> receiveLocationRequest(packet)
+                    MeshType.LOCATION_UPDATE -> receiveLocationUpdate(packet)
+                    MeshType.HELLO, MeshType.BROADCAST -> ReceiveResult.INVALID
                 }
             }
             packet.hopCount == packet.maxHops -> ReceiveResult.HOP_LIMIT
@@ -135,7 +139,7 @@ class MeshRouter(
             if (previous.copy(hopCount = packet.hopCount) != packet) return ReceiveResult.INVALID
             if (previous.hopCount <= packet.hopCount) return ReceiveResult.DUPLICATE
         }
-        val kind = if (packet.type == MeshType.DIRECT_MESSAGE) QueueKind.RELAY_TEXT else QueueKind.RELAY_ACK
+        val kind = if (packet.type == MeshType.ACKNOWLEDGEMENT) QueueKind.RELAY_ACK else QueueKind.RELAY_TEXT
         if (previous == null && store.count(kind) >= kind.capacity) return ReceiveResult.QUEUE_FULL
         savePacket(packet, kind, neighbor)
         if (previous != null) links.values.forEach { it.remove(packet.key) }
@@ -186,6 +190,94 @@ class MeshRouter(
         ) return ReceiveResult.INVALID
         store.advanceDelivery(original, ChatDelivery.DELIVERED)
         store.remove(key)
+        return ReceiveResult.DELIVERED
+    }
+
+    // --- Broadcast and coordinate requests (additive; chat and receipts above are unchanged) ---
+
+    /** Called once per new broadcast that reaches this node. Runs inside the router's transaction. */
+    var onBroadcast: ((MeshPacket) -> Unit)? = null
+
+    /** Called when an answer to our [requestLocation] arrives. The payload parses with LocationFix. */
+    var onLocationUpdate: ((MeshPacket) -> Unit)? = null
+
+    /** Returns this device's [com.airping.app.protocol.LocationFix] text, or null when it has none. */
+    var locationProvider: (() -> String?)? = null
+
+    private val seen = LinkedHashSet<String>()
+
+    /** True the first time a key is seen. Bounded so a long event cannot grow it without limit. */
+    private fun firstSeen(key: String): Boolean {
+        if (!seen.add(key)) return false
+        if (seen.size > SEEN_LIMIT) seen.iterator().apply { next(); remove() }
+        return true
+    }
+
+    /** Floods [body] to every reachable node within [maxHops]. No receipts. */
+    suspend fun broadcast(
+        body: String,
+        maxHops: Int = MeshCodec.DEFAULT_HOPS,
+        lifetime: Long = MeshCodec.DEFAULT_LIFETIME_MS,
+        priority: MeshPriority = MeshPriority.NORMAL
+    ): UUID? = enqueueLocal(MeshType.BROADCAST, MeshCodec.NIL, body, maxHops, lifetime, priority)
+
+    /** Asks [target] for its coordinates. The answer arrives through [onLocationUpdate]. */
+    suspend fun requestLocation(
+        target: UUID,
+        maxHops: Int = MeshCodec.DEFAULT_HOPS,
+        lifetime: Long = LOCATION_LIFETIME_MS,
+        priority: MeshPriority = MeshPriority.NORMAL
+    ): UUID? = enqueueLocal(MeshType.LOCATION_REQUEST, target, "", maxHops, lifetime, priority)
+
+    private suspend fun enqueueLocal(
+        type: MeshType, recipient: UUID, body: String, maxHops: Int, lifetime: Long, priority: MeshPriority
+    ): UUID? {
+        val time = now()
+        if (lifetime !in 1..MeshCodec.MAX_LIFETIME_MS) return null
+        val packet = MeshPacket(
+            type, nextId(), self, recipient, time, time + lifetime,
+            maxHops = maxHops, priority = priority, payload = body
+        )
+        if (MeshCodec.encode(packet) == null) return null
+        expire()
+        val accepted = store.transaction {
+            val available = store.count(QueueKind.LOCAL) < QueueKind.LOCAL.capacity
+            if (available) savePacket(packet, QueueKind.LOCAL)
+            available
+        }
+        if (!accepted) counters = counters.copy(capacityDrops = counters.capacityDrops + 1)
+        return packet.id.takeIf { accepted }
+    }
+
+    private suspend fun receiveBroadcast(neighbor: UUID, packet: MeshPacket): ReceiveResult {
+        if (!firstSeen(packet.key)) return ReceiveResult.DUPLICATE
+        onBroadcast?.invoke(packet)
+        if (packet.hopCount >= packet.maxHops) return ReceiveResult.RECEIVED
+        return queueRelay(neighbor, packet)
+    }
+
+    private suspend fun receiveLocationRequest(packet: MeshPacket): ReceiveResult {
+        if (!firstSeen(packet.key)) return ReceiveResult.DUPLICATE
+        if (store.count(QueueKind.LOCAL) >= QueueKind.LOCAL.capacity) return ReceiveResult.QUEUE_FULL
+        val time = now()
+        // Always answer, so the requester can tell "no fix" from "out of range".
+        val reply = MeshPacket(
+            MeshType.LOCATION_UPDATE, nextId(), self, packet.sender, time, time + LOCATION_LIFETIME_MS,
+            maxHops = packet.maxHops, priority = packet.priority, acknowledgement = packet.id,
+            payload = locationProvider?.invoke() ?: LocationFix.UNAVAILABLE
+        )
+        if (MeshCodec.encode(reply) == null) return ReceiveResult.INVALID
+        savePacket(reply, QueueKind.LOCAL)
+        return ReceiveResult.RECEIVED
+    }
+
+    private suspend fun receiveLocationUpdate(packet: MeshPacket): ReceiveResult {
+        // Accept only an answer from the device we asked, to a request still outstanding.
+        val key = meshKey(MeshType.LOCATION_REQUEST, self, packet.acknowledgement ?: return ReceiveResult.INVALID, packet.sender)
+        val request = store.packet(key) ?: return ReceiveResult.DUPLICATE
+        if (request.recipient != packet.sender) return ReceiveResult.INVALID
+        store.remove(request.key)
+        onLocationUpdate?.invoke(packet)
         return ReceiveResult.DELIVERED
     }
 
@@ -289,5 +381,7 @@ class MeshRouter(
         private const val MAX_DIRECT_RELAY_ACK_ATTEMPTS = 3
         const val PULSE_INTERVAL_MS = 1_000L
         private const val RECEIPT_RETENTION_MS = 5_000L
+        const val LOCATION_LIFETIME_MS = 60_000L
+        private const val SEEN_LIMIT = 1_024
     }
 }
