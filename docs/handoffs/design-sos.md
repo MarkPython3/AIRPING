@@ -83,6 +83,26 @@ root. A copy is available at
 Build the separate test install with `:app:assembleDebug -PairpingIsolatedTest=true`.
 The normal installed application was not replaced during phone checks.
 
+## Focused SOS retest
+
+A follow-up check on December 12, 2026 used the one available phone, as requested:
+
+- All four SOS instrumentation tests passed together on the installed isolated app
+  (`SosNavigationTest`, `SosRoomTest`, and both `SosInteractionTest` cases).
+- Both focused `SosMeshTest` JVM tests passed, including encrypted three-hop forward
+  and signed acknowledgement return paths, restart/relay behavior, tamper rejection,
+  priority scheduling, reserved chat capacity, duplicate suppression and queue bounds.
+  These mesh paths are simulated.
+- `smoke-sos.mjs` passed against the real local HTTPS Next.js server and SQLite using
+  private local test provisioning. It checked unauthenticated access rejection,
+  incident creation and idempotent retry, live SSE updates, organizer acknowledgement,
+  backend signature verification, gateway revision polling/confirmation and resolution.
+  SOS location remained null. Organizer actions were exercised through the real API;
+  this was not a new browser UI or Android-to-gateway radio test.
+
+No application code fix was needed. The temporary server was stopped after testing.
+No physical two-phone mesh round trip is claimed by this retest.
+
 ## Remaining limits
 
 Only one phone was connected during integration, so no new physical participant to
