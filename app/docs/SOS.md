@@ -1,6 +1,6 @@
 # AIRPING SOS
 
-AIRPING is a supplementary assistance channel for a festival. Delivery is not guaranteed. Call [112 in the EU](https://digital-strategy.ec.europa.eu/en/policies/112) when you need emergency services. Use synthetic incidents for this version.
+AIRPING is a supplementary assistance channel for a festival. Delivery is not guaranteed. Call [112 in the EU](https://digital-strategy.ec.europa.eu/en/policies/112) when you need emergency services. Use synthetic incidents for this version. Location is intentionally excluded. See the [team handoff](../../docs/handoffs/sos.md) for implementation entry points and integration notes.
 
 ## Build and run locally
 
