@@ -1,5 +1,6 @@
 package com.airping.app.network
 
+import com.airping.app.sos.SosDemo
 import com.airping.app.data.MessageRepository
 import com.airping.app.data.UserIdentity
 import com.airping.app.diagnostics.logLine
@@ -89,6 +90,16 @@ class NetworkController(
         if (hasOutgoingSlot()) {
             candidates.select(links.keys)?.let { requestCandidate(it, suggested = true) }
         }
+    }
+
+    private fun autoDial() {
+        if (!hasOutgoingSlot()) return
+        val connected = links.values.map { it.name }.toSet()
+        val nearby = candidates.visible(links.keys, slotAvailable = true).filter { it.canConnect }
+        val pick = nearby.firstOrNull { SosDemo.isAdmin(it.name) && it.name !in connected }
+            ?: nearby.firstOrNull { it.name !in connected }
+            ?: return
+        requestCandidate(pick.endpointId, suggested = true)
     }
 
     private fun hasOutgoingSlot(): Boolean =
@@ -189,6 +200,15 @@ class NetworkController(
             while (true) {
                 delay(MeshRouter.PULSE_INTERVAL_MS)
                 queue.send { if (session == generation) pulse() }
+            }
+        }
+        // Demo: join the mesh by yourself. Every couple of seconds dial a phone nearby, the
+        // organizer (admin123) first. The random spacing keeps two phones from dialing each
+        // other at the same instant; failed attempts back off through the candidate cooldown.
+        scope.launch {
+            while (activeProfile != null && session == generation) {
+                delay(1_500L + Random.nextLong(3_000L))
+                queue.send { if (session == generation) autoDial() }
             }
         }
     }
@@ -305,6 +325,10 @@ class NetworkController(
         )
         scheduleLinkTimeout(endpoint)
         event(if (request.incoming) "Incoming verification requested" else "Peer verification requested")
+        // Demo: no code comparison, accept straight away (same path as the "Codes match" button).
+        links[endpoint] = links.getValue(endpoint).copy(phase = LinkPhase.CONNECTING, digits = null)
+        transport.accept(endpoint)
+        event("Local verification accepted")
     }
 
     private suspend fun connect(result: TransportEvent.ConnectionResult) {
