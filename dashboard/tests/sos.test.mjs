@@ -7,19 +7,18 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import {
   changeIncident, confirmGatewayUpdate, dashboardSnapshot, findIncident, gatewayUpdates, ingest, listIncidents,
-  organizerLogin, readJson, requireGateway, requireOrganizer, requireSameOrigin,
+  readJson, requireGateway, requireLocal, requireSameOrigin,
 } from "../lib/sos/server.ts";
 
 const directory = mkdtempSync(join(tmpdir(), "airping-test-"));
 process.env.AIRPING_SOS_DB = join(directory, "sos.sqlite");
-after(() => rmSync(directory, { recursive: true, force: true }));
+// The database stays open until the process ends; on Windows it can only be deleted afterwards.
+after(() => { try { rmSync(directory, { recursive: true, force: true }); } catch {} });
 
 const gateway = randomUUID();
 const second = randomUUID();
 const token = randomBytes(32).toString("base64url");
-const password = randomBytes(32).toString("base64url");
 process.env.AIRPING_GATEWAY_TOKENS = JSON.stringify({ [gateway]: token });
-process.env.AIRPING_ORGANIZER_SECRET = password;
 process.env.AIRPING_DASHBOARD_ORIGIN = "https://localhost:3443";
 const url = "https://localhost:3443/api/sos";
 
@@ -32,25 +31,18 @@ function alert() {
   };
 }
 
-test("gateway and organizer roles are authenticated independently", () => {
+test("gateways need their key; the dashboard only answers this computer", () => {
   const anonymous = new Request(url);
   assert.throws(() => requireGateway(anonymous), { status: 401 });
-  assert.throws(() => requireOrganizer(anonymous), { status: 401 });
+  assert.doesNotThrow(() => requireLocal(anonymous));
+  assert.throws(() => requireLocal(new Request("https://festival.example/api/sos")), { status: 403 });
   const request = new Request(url, { headers: {
-    origin: "https://localhost:3443", "x-airping-gateway": gateway, authorization: "Bearer " + token,
+    origin: "https://localhost:3443", host: "localhost:3443", "x-airping-gateway": gateway, authorization: "Bearer " + token,
   } });
   assert.equal(requireGateway(request), gateway);
-  assert.throws(() => requireOrganizer(request), { status: 401 });
-  const session = organizerLogin(request, password);
-  const cookie = session.headers.get("set-cookie");
-  assert.match(cookie, /HttpOnly; Secure; SameSite=Strict/);
-  const authenticated = new Request(url, { headers: { cookie: cookie.split(";")[0] } });
-  assert.doesNotThrow(() => requireOrganizer(authenticated));
-  assert.throws(() => requireGateway(authenticated), { status: 401 });
-  assert.throws(() => requireSameOrigin(authenticated), { status: 403 });
-  assert.throws(() => requireOrganizer(new Request(url, {
-    headers: { cookie: cookie.split(";")[0] + "A" },
-  })), { status: 401 });
+  assert.doesNotThrow(() => requireSameOrigin(request));
+  assert.throws(() => requireSameOrigin(new Request(url, { headers: { origin: "https://evil.example", host: "localhost:3443" } })), { status: 403 });
+  assert.throws(() => requireSameOrigin(new Request(url)), { status: 403 });
 });
 
 test("idempotent ingest with durable state and isolated gateway delivery cursors", () => {

@@ -13,7 +13,7 @@ const env = {
 };
 const server = spawn(process.execPath, [
   resolve(dashboard, "node_modules/next/dist/bin/next"), "dev",
-  "--webpack", "--hostname", "127.0.0.1", "--port", "3443", "--experimental-https",
+  "--hostname", "127.0.0.1", "--port", "3443", "--experimental-https",
   "--experimental-https-key", resolve(dir, "tls-key.pem"),
   "--experimental-https-cert", resolve(dir, "tls-cert.pem"),
 ], { cwd: dashboard, stdio: "inherit", env });

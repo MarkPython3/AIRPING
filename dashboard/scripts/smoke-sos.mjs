@@ -7,7 +7,7 @@ const authority = createPublicKey(createPrivateKey({
   format: "der", type: "pkcs8",
 }));
 const [gateway, token] = Object.entries(JSON.parse(process.env.AIRPING_GATEWAY_TOKENS ?? "{}"))[0] ?? [];
-assert.ok(origin && gateway && token && process.env.AIRPING_ORGANIZER_SECRET, "Load the local demo environment");
+assert.ok(origin && gateway && token, "Load the local demo environment");
 const gatewayHeaders = { "x-airping-gateway": gateway, authorization: "Bearer " + token };
 const send = (path, method, headers, body) => fetch(origin + path, {
   method, headers: body === undefined ? headers : { ...headers, "content-type": "application/json" },
@@ -15,10 +15,7 @@ const send = (path, method, headers, body) => fetch(origin + path, {
   signal: AbortSignal.timeout(20_000),
 });
 
-assert.equal((await send("/api/sos", "GET", {})).status, 401);
-const login = await send("/api/sos/session", "POST", { origin }, { password: process.env.AIRPING_ORGANIZER_SECRET });
-assert.equal(login.status, 204);
-const operator = { origin, cookie: login.headers.get("set-cookie").split(";")[0] };
+const operator = { origin };
 const stream = await send("/api/sos/stream", "GET", operator);
 assert.equal(stream.status, 200);
 assert.match(stream.headers.get("content-type"), /text\/event-stream/);

@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SosDashboardSnapshot, SosIncident } from "@/lib/sos/types";
 
 export function useSos() {
   const [incidents, setIncidents] = useState<SosIncident[]>([]);
   const [counts, setCounts] = useState({ active: 0, pending: 0, resolved: 0 });
-  const [connection, setConnection] = useState<"connecting" | "live" | "offline" | "locked">("connecting");
+  const [connection, setConnection] = useState<"connecting" | "live" | "offline">("connecting");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [sound, setSound] = useState(false);
-  const [generation, setGeneration] = useState(0);
+  /** The newest alert that arrived while the dashboard was open (not those already there on load). */
+  const [arrival, setArrival] = useState<{ id: string; count: number } | null>(null);
   const audio = useRef<AudioContext | null>(null);
   const known = useRef<Set<string> | null>(null);
 
@@ -27,7 +28,9 @@ export function useSos() {
       const fresh = known.current ? list.filter((item) => !known.current!.has(item.id)) : [];
       known.current = current;
       if (fresh.length) {
-        setNotice(fresh.length === 1 ? "A sosit o cerere SOS nouă" : `Au sosit ${fresh.length} cereri SOS noi`);
+        setNotice(fresh.length === 1 ? "New SOS alert" : `${fresh.length} new SOS alerts`);
+        const newest = fresh.reduce((a, b) => (b.createdAt > a.createdAt ? b : a));
+        setArrival((prior) => ({ id: newest.id, count: (prior?.count ?? 0) + 1 }));
         const ctx = audio.current;
         if (ctx?.state === "running") {
           const tone = ctx.createOscillator();
@@ -56,14 +59,6 @@ export function useSos() {
       try {
         const response = await fetch("/api/sos", { cache: "no-store", signal: abort.signal });
         if (abort.signal.aborted) return;
-        if (response.status === 401) {
-          known.current = null;
-          setIncidents([]);
-          setCounts({ active: 0, pending: 0, resolved: 0 });
-          setNotice("");
-          setConnection("locked");
-          return;
-        }
         if (!response.ok) throw new Error();
         const list: SosDashboardSnapshot = await response.json();
         if (abort.signal.aborted) return;
@@ -95,37 +90,10 @@ export function useSos() {
       stream?.close();
       clearTimeout(retry);
     };
-  }, [generation]);
+  }, []);
 
   useEffect(() => () => { void audio.current?.close(); }, []);
 
-  const reconnect = useCallback(() => {
-    setConnection("connecting");
-    setGeneration((value) => value + 1);
-  }, []);
-
-  async function session(password?: string) {
-    setBusy(true);
-    setError("");
-    try {
-      const response = await fetch("/api/sos/session", password === undefined ? { method: "DELETE" } : {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-      if (!response.ok) throw new Error();
-      if (password === undefined) {
-        setIncidents([]);
-        setCounts({ active: 0, pending: 0, resolved: 0 });
-        setNotice("");
-      }
-      reconnect();
-    } catch {
-      setError(password === undefined ? "Deconectarea a eșuat." : "Autentificarea a eșuat.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function action(incident: SosIncident, action: string) {
     setBusy(true);
@@ -137,16 +105,16 @@ export function useSos() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, revision: incident.revision }),
       });
-      if (response.status === 401) reconnect();
+      if (response.status === 403) setError("The dashboard only accepts requests from this computer.");
       if (response.status === 409) {
-        setError("Cererea s-a schimbat. Verifică noua stare și încearcă din nou.");
+        setError("The alert changed. Check its new state and try again.");
         return;
       }
       if (!response.ok) throw new Error();
       const saved: SosIncident = await response.json();
       setIncidents((list) => list.map((item) => item.id === saved.id && item.revision < saved.revision ? saved : item));
     } catch {
-      setError("Actualizarea SOS a eșuat. Verifică legătura cu serverul.");
+      setError("SOS update failed. Check the connection to the server.");
     } finally {
       setBusy(false);
     }
@@ -160,9 +128,9 @@ export function useSos() {
       else await ctx.resume();
       setSound(ctx.state === "running");
     } catch {
-      setError("Browserul nu a putut porni sunetul.");
+      setError("The browser could not start the sound.");
     }
   }
 
-  return { incidents, counts, connection, error, notice, busy, sound, session, action, toggleSound };
+  return { incidents, counts, connection, error, notice, busy, sound, arrival, action, toggleSound };
 }

@@ -1,48 +1,178 @@
 "use client";
-// 👤 PERSOANA 1 — HARTA
+// 👤 PERSOANA 1 — HARTA (Beach Please! site map + crowd)
 // Leaflet merge doar în browser, de aceea componenta e încărcată cu dynamic(..., { ssr: false }).
-//
-// TODO (Persoana 1):
-//  - legendă (ok / SOS / salvat)
-//  - clustering când sunt mulți oameni (react-leaflet-cluster)
-//  - buton "centrează harta"
-//  - alt stil de hartă / satelit
 
 import "leaflet/dist/leaflet.css";
-import { useEffect } from "react";
-import { MapContainer, TileLayer, useMap } from "react-leaflet";
-import type { Person } from "@/lib/types";
-import type { SosIncident } from "@/lib/sos/types";
-import { CENTER } from "@/lib/mock";
-import PersonMarker from "./PersonMarker";
+import L from "leaflet";
+import { Maximize2 } from "lucide-react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { ImageOverlay, MapContainer, Pane, Rectangle, Tooltip, useMap } from "react-leaflet";
+import SimulatedBadge from "@/components/layout/SimulatedBadge";
+import type { ZoneReading } from "@/lib/crowd";
+import type { Crowd } from "@/lib/simulation";
+import type { Theme } from "@/lib/useTheme";
+import { MAP_IMAGE, toLatLng, ZONES, type Zone, type ZoneId } from "@/lib/zonesConfig";
+import CrowdLayer from "./CrowdLayer";
+import { calm, FIT_EVENT, fitSite, SITE_BOUNDS } from "./view";
 
 interface Props {
-  people: Person[];
-  selectedSos: SosIncident | null;
+  crowd: RefObject<Crowd | null>;
+  readings: ZoneReading[];
+  threshold: number;
+  showHeat: boolean;
+  showPeople: boolean;
+  theme: Theme;
+  selectedId: ZoneId | null;
+  onSelect: (id: ZoneId) => void;
+  /** Extra Leaflet layers (SOS lights). Use toLatLng(x, y) for positions. */
+  overlay?: ReactNode;
 }
 
-// Când se selectează un SOS, harta zboară la el.
-function FlyToSelected({ sos }: { sos: SosIncident | null }) {
+// Keeps the whole site in view when the map changes size (the SOS banner appearing, the
+// window resizing), but only while it shows the whole site and nothing else is moving it,
+// so it never interrupts a flight to an alert or a zone.
+function FitOnResize() {
   const map = useMap();
-  const location = sos?.location;
   useEffect(() => {
-    if (location) map.flyTo([location.latitude, location.longitude], 16, { duration: 1 });
-  }, [location, map]);
+    let fitted = true;
+    let ours = false;
+    const isFit = () =>
+      Math.abs(map.getZoom() - map.getBoundsZoom(SITE_BOUNDS)) < 0.05 &&
+      map.latLngToContainerPoint(SITE_BOUNDS.getCenter()).distanceTo(map.getSize().divideBy(2)) < 4;
+    const onStart = () => {
+      if (!ours) fitted = false;
+    };
+    const onEnd = () => {
+      if (!ours) fitted = isFit();
+    };
+    map.on("movestart", onStart);
+    map.on("moveend", onEnd);
+    const observer = new ResizeObserver(() => {
+      const wasFitted = fitted;
+      ours = true;
+      map.invalidateSize();
+      if (wasFitted) map.fitBounds(SITE_BOUNDS);
+      ours = false;
+    });
+    observer.observe(map.getContainer());
+    return () => {
+      observer.disconnect();
+      map.off("movestart", onStart);
+      map.off("moveend", onEnd);
+    };
+  }, [map]);
   return null;
 }
 
-export default function Map({ people, selectedSos }: Props) {
+// Flies to the selected zone, and back to the whole site when it is deselected.
+function FocusZone({ zone }: { zone: Zone | undefined }) {
+  const map = useMap();
+  const focused = useRef(false);
+  useEffect(() => {
+    if (zone) {
+      focused.current = true;
+      map.flyToBounds([toLatLng(zone.x0, zone.y1), toLatLng(zone.x1, zone.y0)], {
+        padding: [48, 48],
+        maxZoom: map.getBoundsZoom(SITE_BOUNDS) + 1.5,
+        animate: !calm(),
+        duration: 0.6,
+      });
+    } else if (focused.current) {
+      focused.current = false;
+      fitSite(map);
+    }
+  }, [map, zone]);
+  return null;
+}
+
+function FitButton() {
+  const map = useMap();
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (button.current) {
+      L.DomEvent.disableClickPropagation(button.current);
+      L.DomEvent.disableScrollPropagation(button.current);
+    }
+    const fit = () => fitSite(map);
+    window.addEventListener(FIT_EVENT, fit);
+    return () => window.removeEventListener(FIT_EVENT, fit);
+  }, [map]);
   return (
-    <MapContainer center={CENTER} zoom={13} className="h-full w-full" zoomControl={false}>
-      {/* Tile-uri dark gratuite de la CARTO (bazate pe OpenStreetMap), fără API key */}
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>'
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-      />
-      {people.map((p) => (
-        <PersonMarker key={p.id} person={p} highlighted={selectedSos?.participantId === p.id} />
-      ))}
-      <FlyToSelected sos={selectedSos} />
-    </MapContainer>
+    <button
+      ref={button}
+      type="button"
+      onClick={() => fitSite(map)}
+      aria-label="Show the whole site"
+      title="Show the whole site (F)"
+      className="material press absolute bottom-4 right-4 z-[1000] flex h-11 w-11 items-center justify-center rounded-full text-ink"
+    >
+      <Maximize2 className="h-4 w-4" aria-hidden />
+    </button>
+  );
+}
+
+export default function FestivalMap(props: Props) {
+  const { readings, selectedId, onSelect, overlay } = props;
+  const selectedZone = ZONES.find((z) => z.id === selectedId);
+  return (
+    <section className="relative isolate h-full overflow-hidden">
+      <MapContainer
+        crs={L.CRS.Simple}
+        bounds={SITE_BOUNDS}
+        minZoom={-2}
+        maxZoom={2}
+        zoomSnap={0.05}
+        zoomAnimation={false}
+        className="h-full w-full"
+        zoomControl={false}
+        attributionControl={false}
+      >
+        <Pane name="site" style={{ zIndex: 200 }}>
+          <ImageOverlay url={MAP_IMAGE} bounds={SITE_BOUNDS} className="site-map" />
+        </Pane>
+        <CrowdLayer
+          crowd={props.crowd}
+          threshold={props.threshold}
+          showHeat={props.showHeat}
+          showPeople={props.showPeople}
+          theme={props.theme}
+        />
+        {/* Invisible zones: hover for the name, click to select. */}
+        {readings.map(({ zone, percent }) => (
+          <Rectangle
+            key={zone.id}
+            bounds={[toLatLng(zone.x0, zone.y1), toLatLng(zone.x1, zone.y0)]}
+            className="zone-outline"
+            pathOptions={{
+              weight: 1.5,
+              opacity: zone.id === selectedId ? 1 : 0,
+              fillOpacity: 0,
+            }}
+            eventHandlers={{ click: () => onSelect(zone.id) }}
+          >
+            <Tooltip direction="top" className="map-tip" sticky>
+              <strong>{zone.name}</strong> {percent}%
+            </Tooltip>
+          </Rectangle>
+        ))}
+        {overlay}
+        <FitOnResize />
+        <FocusZone zone={selectedZone} />
+        <FitButton />
+      </MapContainer>
+
+      <div className="pointer-events-none absolute left-4 top-4 z-[1000]">
+        <SimulatedBadge />
+      </div>
+      {props.showHeat && (
+        <div className="material pointer-events-none absolute bottom-4 left-4 z-[1000] w-40 rounded-xl px-3 py-2 text-[11px]">
+          <div className="heat-scale h-1.5 rounded-full" />
+          <div className="mt-1 flex justify-between text-mute">
+            <span>Empty</span>
+            <span>Crowded</span>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

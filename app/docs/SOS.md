@@ -27,7 +27,7 @@ node scripts/provision-sos.mjs GATEWAY_DEVICE_UUID
 node scripts/run-sos-dev.mjs
 ```
 
-Open [the local organizer dashboard](https://localhost:3443/dashboard). For the local demo, trust the generated certificate for this browser session. Sign in with the locally generated key in `.airping/demo/organizer.txt`. The development script creates a seven-day certificate valid for localhost and 127.0.0.1. The gateway validates the pinned certificate and hostname. A remote deployment needs an authenticated HTTPS origin, persistent private SQLite storage and environment-injected organizer and gateway secrets and an independently stored backend signing key. Limit organizer access at the deployment boundary. The original stateless hosting configuration is unsuitable for the SQLite backend.
+Open [the local organizer dashboard](https://localhost:3443/dashboard). For the local demo, trust the generated certificate for this browser session. There is no sign-in: the dashboard only answers requests addressed to localhost. The development script creates a seven-day certificate valid for localhost and 127.0.0.1. The gateway validates the pinned certificate and hostname. A remote deployment needs an authenticated HTTPS origin, persistent private SQLite storage and environment-injected organizer and gateway secrets and an independently stored backend signing key. Limit organizer access at the deployment boundary. The original stateless hosting configuration is unsuitable for the SQLite backend.
 
 ## Demonstration with two phones
 

@@ -1,4 +1,4 @@
-import { createHash, createHmac, createPrivateKey, randomBytes, sign, timingSafeEqual, type KeyObject } from "node:crypto";
+import { createHash, createPrivateKey, sign, timingSafeEqual, type KeyObject } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -17,8 +17,6 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const validId = (id: string) => uuid.test(id) && id !== "00000000-0000-0000-0000-000000000000";
 const secretHash = /^[a-f0-9]{64}$/;
 const categories = new Set(["UNSPECIFIED", "MEDICAL", "SECURITY", "OTHER"]);
-const sessionCookie = "airping_sos";
-const sessionSeconds = 8 * 60 * 60;
 const digest = (value: string) => createHash("sha256").update(value).digest();
 const equals = (first: string, second: string) => timingSafeEqual(digest(first), digest(second));
 const windows = new Map<string, { started: number; count: number }>();
@@ -35,59 +33,20 @@ function limit(key: string, capacity: number, interval: number) {
   }
 }
 
-function organizerKey(): string {
-  const key = process.env.AIRPING_ORGANIZER_SECRET;
-  if (!key || key.length < 24) throw new ApiError(503, "Organizer access requires configuration");
-  return key;
-}
-
-function signSession(value: string) {
-  return createHmac("sha256", organizerKey()).update("airping.sos.session/" + value).digest("base64url");
-}
-
-export function requireOrganizer(req: Request) {
-  const cookies = req.headers.get("cookie")?.split(";").map((cookie) => cookie.trim()) ?? [];
-  const session = cookies.find((cookie) => cookie.startsWith(sessionCookie + "="))?.slice(sessionCookie.length + 1);
-  const [expires, nonce, signature, extra] = session?.split(".") ?? [];
-  if (!expires || !nonce || !signature || extra !== undefined || !/^\d{10}$/.test(expires) ||
-      !/^[\w-]{32}$/.test(nonce) || Number(expires) <= Date.now() / 1000 ||
-      !equals(signature, signSession(expires + "." + nonce))) {
-    throw new ApiError(401, "Organizer sign-in required");
+/** No sign-in: the dashboard only answers to the computer it runs on. */
+export function requireLocal(req: Request) {
+  const host = req.headers.get("host")?.replace(/:\d+$/, "") ?? new URL(req.url).hostname;
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) {
+    throw new ApiError(403, "The dashboard is only available on this computer");
   }
 }
 
 export function requireSameOrigin(req: Request) {
-  const origin = process.env.AIRPING_DASHBOARD_ORIGIN ?? new URL(req.url).origin;
-  if (req.headers.get("origin") !== origin) throw new ApiError(403, "Invalid request origin");
-  const url = new URL(origin);
-  if (url.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
-    throw new ApiError(403, "Organizer HTTPS required");
+  const origin = req.headers.get("origin");
+  const host = req.headers.get("host") ?? new URL(req.url).host;
+  if (!origin || !URL.canParse(origin) || new URL(origin).host !== host) {
+    throw new ApiError(403, "Invalid request origin");
   }
-}
-
-export function organizerLogin(req: Request, password: unknown): Response {
-  requireSameOrigin(req);
-  if (typeof password !== "string" || password.length > 256 || !equals(password, organizerKey())) {
-    limit("failed-logins", 30, 60_000);
-    throw new ApiError(401, "Organizer sign-in failed");
-  }
-  const value = Math.floor(Date.now() / 1000 + sessionSeconds) + "." + randomBytes(24).toString("base64url");
-  return new Response(null, {
-    status: 204,
-    headers: {
-      "Cache-Control": "no-store",
-      "Set-Cookie": sessionCookie + "=" + value + "." + signSession(value) +
-        "; HttpOnly; Secure; SameSite=Strict; Path=/api/sos; Max-Age=" + sessionSeconds,
-    },
-  });
-}
-
-export function organizerLogout(req: Request): Response {
-  requireSameOrigin(req);
-  return new Response(null, { status: 204, headers: {
-    "Cache-Control": "no-store",
-    "Set-Cookie": sessionCookie + "=; HttpOnly; Secure; SameSite=Strict; Path=/api/sos; Max-Age=0",
-  } });
 }
 
 export function requireGateway(req: Request): string {

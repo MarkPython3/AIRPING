@@ -35,15 +35,15 @@ export interface SosDashboardSnapshot {
 }
 
 export const categoryLabels: Record<SosCategory, string> = {
-  UNSPECIFIED: "Nespecificată", MEDICAL: "Medical", SECURITY: "Securitate", OTHER: "Altele",
+  UNSPECIFIED: "Unspecified", MEDICAL: "Medical", SECURITY: "Security", OTHER: "Other",
 };
 
 export const statusLabels: Record<SosStatus, string> = {
-  BACKEND_RECEIVED: "Așteaptă confirmarea",
-  OPERATOR_ACKNOWLEDGED: "Confirmată",
-  IN_PROGRESS: "Intervenție în curs",
-  RESOLVED: "Rezolvată",
-  CANCELLED: "Anulată",
+  BACKEND_RECEIVED: "Waiting for acknowledgement",
+  OPERATOR_ACKNOWLEDGED: "Acknowledged",
+  IN_PROGRESS: "Help on the way",
+  RESOLVED: "Resolved",
+  CANCELLED: "Cancelled",
 };
 
 export const isActive = (incident: SosIncident) =>

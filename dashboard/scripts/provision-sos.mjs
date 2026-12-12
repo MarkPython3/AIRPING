@@ -33,7 +33,6 @@ if (!gatewayId || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(gatewayI
   };
   const secret = () => randomBytes(32).toString("base64url");
   const token = secret();
-  const organizer = secret();
   function save(name, value) {
     writeFileSync(resolve(dir, name), value + "\n", { mode: 0o600, flag: "wx" });
   }
@@ -43,9 +42,7 @@ if (!gatewayId || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(gatewayI
     signingPrivate: sign.privateKey.toString("base64url"), backendUrl: "https://127.0.0.1:3443",
     backendToken: token, certificatePem: readFileSync(resolve(dir, "tls-cert.pem"), "utf8"),
   }));
-  save("organizer.txt", organizer);
   save("backend.env", [
-    "AIRPING_ORGANIZER_SECRET=" + organizer,
     "AIRPING_SOS_SIGNING_KEY=" + authority.privateKey.toString("base64url"),
     "AIRPING_GATEWAY_TOKENS=" + JSON.stringify({ [gatewayId]: token }),
     "AIRPING_DASHBOARD_ORIGIN=https://localhost:3443",

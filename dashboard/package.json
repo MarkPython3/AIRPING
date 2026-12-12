@@ -7,14 +7,19 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "demo": "node scripts/run-sos-demo.mjs .airping/rehearsal",
     "test:sos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/sos.test.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
-    "next": "^16.0.0",
+    "lucide-react": "^0.562.0",
+    "next": "^15.5.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-leaflet": "^5.0.0"
+  },
+  "overrides": {
+    "postcss": "^8.5.23"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
