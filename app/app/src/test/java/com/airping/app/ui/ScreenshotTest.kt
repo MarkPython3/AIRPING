@@ -91,7 +91,7 @@ class ScreenshotTest {
         StoredMessage("p1", "1", true, "Got here! Gate B was so quick", now - 64 * min, ChatDelivery.FORWARDED.name)
     )
 
-    @Test fun onboarding() = shot("01-onboarding") { ProfileSetup({}, null) }
+    @Test fun onboarding() = shot("01-onboarding") { ProfileSetup({}, null, {}) }
 
     @Test fun nearby() = shot("02-nearby") {
         Frame(Section.NEARBY, 1) {
@@ -124,7 +124,7 @@ class ScreenshotTest {
     }
 
     @Test fun settings() = shot("07-settings") {
-        Frame(Section.SETTINGS, 1) { SettingsScreen(me, permissions, null, {}, {}) }
+        Frame(Section.SETTINGS, 1) { SettingsScreen(me, permissions, null, {}, {}, {}) }
     }
 
     @Test fun nearbyDark() = shot("08-nearby-dark", dark = true) {

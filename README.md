@@ -5,11 +5,11 @@ Proiect **Hackstage**: mesagerie offline pentru festivaluri + dashboard pentru o
 | Folder | Ce e |
 |---|---|
 | `app/` | Aplicația Android AirPing (Kotlin + Jetpack Compose): mesaje offline prin mesh Nearby Connections. |
-| `dashboard/` | Dashboard web pentru organizatori: hartă live cu oameni (date simulate) și cereri **SOS**. |
+| `dashboard/` | Dashboard web pentru organizatori: hartă live cu oameni (date simulate) și cereri SOS primite de la gateway. |
 
 ## Dashboard
 
-Fără bază de date: totul e simulat în memorie.
+Pozițiile pentru demonstrație sunt simulate. Incidentele SOS sunt stocate în SQLite. [Configurarea SOS și testarea pe telefoane](app/docs/SOS.md).
 
 ## Rulare locală
 
@@ -30,7 +30,7 @@ Deschide http://localhost:3000/dashboard
 | Persoană | Zonă | Fișiere |
 |---|---|---|
 | **1 — Harta** 🗺️ | markere, mișcare oameni, zoom, legendă | `components/map/*`, partea de oameni din `lib/mock.ts` |
-| **2 — SOS** 🚨 | listă SOS, detalii, rezolvare, API | `components/sos/*`, `app/api/sos/route.ts`, partea de SOS din `lib/mock.ts` |
+| **2 — SOS** 🚨 | listă SOS, detalii, rezolvare, API | `components/sos/*`, `app/api/sos/*`, `lib/sos/*` |
 | **3 — UI & Deploy** 📊 | statistici, header, layout, hero page, Vercel | `components/stats/*`, `components/layout/*`, `app/layout.tsx`, `app/page.tsx` |
 
 Fiecare fișier are un bloc `TODO (Persoana X)` cu idei de îmbunătățire.
@@ -46,15 +46,10 @@ git push -u origin harta
 # apoi deschizi Pull Request în main pe GitHub
 ```
 
-## API pentru telefon
+## API SOS
 
-```bash
-curl -X POST https://<link-vercel>/api/sos \
-  -H 'content-type: application/json' \
-  -d '{"personId":"p-1","lat":44.43,"lng":26.1,"message":"Ajutor!"}'
-```
+Documentația [fluxului SOS](app/docs/SOS.md) descrie autentificarea, gateway-ul și API-ul. Participanții trimit alertele prin Nearby. Gateway-ul comunică cu serverul prin HTTPS.
 
-## Deploy pe Vercel (gratis)
-1. vercel.com → **Add New → Project** → importă repo-ul `AIRPING`
-2. **Root Directory**: `dashboard`
-3. **Deploy**. Fiecare push pe `main` face deploy automat.
+## Găzduire
+
+Funcționalitatea SOS necesită o instanță Next.js cu stocare SQLite persistentă. Instrucțiunile de dezvoltare sunt în [ghidul SOS](app/docs/SOS.md).

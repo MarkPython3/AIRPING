@@ -2,4 +2,5 @@
 <full-backup-content>
         <exclude domain="database" path="." />
         <exclude domain="file" path="datastore/" />
+        <exclude domain="sharedpref" path="airping_sos.xml" />
 </full-backup-content>

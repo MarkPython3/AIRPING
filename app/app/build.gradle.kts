@@ -21,6 +21,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("airpingIsolatedTest").orNull == "true") {
+                applicationIdSuffix = ".sosdemo"
+            }
+        }
         release {
             optimization {
                 enable = true
@@ -76,7 +81,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.gson)
+    implementation(libs.gson)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)

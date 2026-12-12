@@ -54,7 +54,7 @@ import com.airping.app.ui.theme.Air
 import com.airping.app.ui.theme.Mono
 
 internal enum class Section(val label: String) {
-    NEARBY("Nearby"), CHATS("Chats"), DIAGNOSTICS("Network"), SETTINGS("Settings")
+    NEARBY("Nearby"), CHATS("Chats"), DIAGNOSTICS("Network"), SOS("SOS"), SETTINGS("Settings")
 }
 
 @Composable
@@ -97,7 +97,10 @@ fun AirPingApp(
     val activeChat = chatId
     val livePeers = network.links.count { it.phase == LinkPhase.CONNECTED }
 
-    BackHandler(enabled = activeChat != null) { chatId = null }
+    val openSos = { chatId = null; section = Section.SOS }
+    BackHandler(enabled = activeChat != null || section == Section.SOS) {
+        if (activeChat != null) chatId = null else section = Section.NEARBY
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -111,7 +114,7 @@ fun AirPingApp(
                     storageError?.let { ErrorText(it) }
                 }
             }
-            !hasName -> ProfileSetup(model::setName, storageError)
+            !hasName && section != Section.SOS -> ProfileSetup(model::setName, storageError, openSos)
             else -> AnimatedContent(
                 targetState = activeChat,
                 transitionSpec = {
@@ -130,11 +133,17 @@ fun AirPingApp(
                 label = "chat"
             ) { chat ->
                 if (chat != null) {
-                    ChatScreen(
-                        model, chat, chatName,
-                        network.links.any { it.peerId == chat && it.phase == LinkPhase.CONNECTED },
-                        onBack = { chatId = null }
-                    )
+                    Column(Modifier.fillMaxSize()) {
+                        QuietButton("Emergency SOS", openSos,
+                            Modifier.align(Alignment.End).padding(horizontal = Gutter), color = Air.colors.danger)
+                        Box(Modifier.weight(1f)) {
+                            ChatScreen(
+                                model, chat, chatName,
+                                network.links.any { it.peerId == chat && it.phase == LinkPhase.CONNECTED },
+                                onBack = { chatId = null }
+                            )
+                        }
+                    }
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         Crossfade(section, Modifier.weight(1f), animationSpec = tween(180), label = "section") { current ->
@@ -145,8 +154,10 @@ fun AirPingApp(
                                 )
                                 Section.CHATS -> ConversationsScreen(model, openChat) { section = Section.NEARBY }
                                 Section.DIAGNOSTICS -> DiagnosticsScreen(me, network, permissions, radios)
+                                Section.SOS -> SosScreen(model, hasName, missing.isNotEmpty(),
+                                    openNearby = { section = Section.NEARBY })
                                 Section.SETTINGS -> SettingsScreen(
-                                    me, permissions, storageError, model::setName, openAppSettings
+                                    me, permissions, storageError, model::setName, openAppSettings, openSos
                                 )
                             }
                         }
@@ -204,7 +215,7 @@ fun AirPingApp(
 }
 
 /**
- * Words, not icons: four destinations are few enough to name. The current one is ink,
+ * Named destinations keep SOS directly accessible. The current one is ink,
  * the rest recede. A green point on Nearby says a verified peer is connected right now.
  */
 @Composable
@@ -215,12 +226,13 @@ internal fun TabBar(selected: Section, livePeers: Int, onSelect: (Section) -> Un
     ) {
         Section.entries.forEach { section ->
             val on = section == selected
-            val color by animateColorAsState(if (on) Air.colors.ink else Air.colors.faint, label = "tab")
+            val color by animateColorAsState(if (section == Section.SOS) Air.colors.danger else if (on) Air.colors.ink else Air.colors.mute, label = "tab")
             Column(
                 Modifier
                     .weight(1f)
                     .semantics { this.selected = on }
                     .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onSelect(section) }
+                    .background(if (section == Section.SOS) Air.colors.fill else Air.colors.paper)
                     .padding(top = 12.dp, bottom = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -228,7 +240,7 @@ internal fun TabBar(selected: Section, livePeers: Int, onSelect: (Section) -> Un
                 Text(
                     section.label,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (on || section == Section.SOS) FontWeight.SemiBold else FontWeight.Medium,
                     color = color
                 )
                 Box(Modifier.height(4.dp), contentAlignment = Alignment.Center) {

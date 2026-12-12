@@ -110,7 +110,7 @@ class MeshDatabaseTest {
 
     private suspend fun <T> withDatabase(name: String, action: suspend (MessageDatabase) -> T): T {
         val database = Room.databaseBuilder(context, MessageDatabase::class.java, name)
-            .addMigrations(MessageDatabase.MIGRATION_1_2).build()
+            .addMigrations(MessageDatabase.MIGRATION_1_2, MessageDatabase.MIGRATION_2_3).build()
         return try {
             action(database)
         } finally {

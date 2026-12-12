@@ -1,55 +1,76 @@
 "use client";
-// 👤 PERSOANA 2 — LISTA DE SOS-URI
-//
-// TODO (Persoana 2):
-//  - filtre: toate / active / rezolvate
-//  - sunet + flash când apare un SOS nou
-//  - prioritate (culori diferite după tipul mesajului)
-//  - "acum 2 min" în loc de oră
 
-import type { SosRequest } from "@/lib/types";
+import { useState } from "react";
+import { categoryLabels, isActive, statusLabels, type SosIncident } from "@/lib/sos/types";
+import { useSos } from "./useSos";
 
 interface Props {
-  sosList: SosRequest[];
+  sos: ReturnType<typeof useSos>;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }
 
-export default function SosFeed({ sosList, selectedId, onSelect }: Props) {
+export default function SosFeed({ sos, selectedId, onSelect }: Props) {
+  const [password, setPassword] = useState("");
+  const { active, pending, resolved } = sos.counts;
+
   return (
-    <div className="flex h-full flex-col">
-      <h2 className="border-b border-white/10 px-4 py-3 text-sm font-semibold uppercase tracking-wide text-white/60">
-        SOS ({sosList.filter((s) => s.status === "active").length} active)
-      </h2>
-      <ul className="flex-1 overflow-y-auto">
-        {sosList.length === 0 && (
-          <li className="px-4 py-6 text-sm text-white/40">Niciun SOS încă…</li>
+    <section aria-labelledby="sos-title" className="flex h-full flex-col">
+      <div className="border-b border-white/10 bg-red-950/25 p-4">
+        <h2 id="sos-title" className="text-lg font-semibold text-red-300">Alerte de urgență</h2>
+        <p role="status" className="mt-1 text-sm text-red-200">
+          {sos.connection === "live" ? sos.notice || "Actualizări în timp real" :
+            sos.connection === "offline" ? "Legătura cu serverul s-a întrerupt. Se reconectează…" :
+            sos.connection === "locked" ? "Acces pentru organizatori" : "Se conectează…"}
+        </p>
+        {sos.connection !== "locked" && (
+          <>
+            <p className="mt-2 text-sm text-white/80">
+              {active} active · {pending} în așteptare · {resolved} rezolvate
+            </p>
+            <div className="mt-2 flex gap-3 text-sm">
+              <button type="button" className="rounded px-2 py-2 underline" aria-pressed={sos.sound}
+                onClick={sos.toggleSound}>Sunet {sos.sound ? "activat" : "oprit"}</button>
+              {sos.connection === "live" && (
+                <button type="button" className="rounded px-2 py-2 underline" disabled={sos.busy}
+                  onClick={() => sos.session()}>Deconectare</button>
+              )}
+            </div>
+          </>
         )}
-        {sosList.map((sos) => (
-          <li key={sos.id}>
-            <button
-              onClick={() => onSelect(sos.id)}
-              className={`w-full border-b border-white/5 px-4 py-3 text-left transition hover:bg-white/5 ${
-                selectedId === sos.id ? "bg-white/10" : ""
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-medium">{sos.message}</span>
-                <span
-                  className={`rounded px-2 py-0.5 text-xs ${
-                    sos.status === "active" ? "bg-red-500/20 text-red-400" : "bg-blue-500/20 text-blue-400"
-                  }`}
-                >
-                  {sos.status === "active" ? "ACTIV" : "REZOLVAT"}
+        {sos.error && <p role="alert" className="mt-2 text-sm text-red-200">{sos.error}</p>}
+      </div>
+      {sos.connection === "locked" ? (
+        <form className="space-y-3 p-4" onSubmit={(event) => {
+          event.preventDefault();
+          void sos.session(password);
+          setPassword("");
+        }}>
+          <label className="block text-sm" htmlFor="sos-password">Cheia organizatorului</label>
+          <input id="sos-password" className="w-full rounded border border-white/30 bg-black px-3 py-2"
+            value={password} onChange={(event) => setPassword(event.target.value)} type="password"
+            autoComplete="current-password" required />
+          <button className="rounded bg-red-800 px-4 py-2 disabled:opacity-50" disabled={sos.busy}>Autentificare</button>
+        </form>
+      ) : (
+        <ul className="min-h-24 flex-1 overflow-y-auto">
+          {sos.incidents.length === 0 && sos.connection === "live" && (
+            <li className="px-4 py-6 text-sm text-white/65">Nicio cerere SOS.</li>
+          )}
+          {sos.incidents.map((item) => (
+            <li key={item.id}>
+              <button type="button" aria-pressed={selectedId === item.id} onClick={() => onSelect(item.id)}
+                className={`w-full border-b border-white/10 px-4 py-3 text-left hover:bg-white/10 ${selectedId === item.id ? "bg-white/10" : ""}`}>
+                <span className="block break-words font-semibold">{item.displayName}</span>
+                <span className={`block text-sm ${isActive(item) ? "text-red-300" : "text-white/70"}`}>
+                  {categoryLabels[item.category]} · {statusLabels[item.status]}
                 </span>
-              </div>
-              <div className="mt-1 text-xs text-white/40">
-                {sos.personId} · {new Date(sos.createdAt).toLocaleTimeString("ro-RO")}
-              </div>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
+                {item.cancellationRequested && <span className="text-sm text-yellow-200">Anulare solicitată</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

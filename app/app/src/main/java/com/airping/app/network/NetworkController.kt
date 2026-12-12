@@ -35,7 +35,8 @@ class NetworkController(
     private val log: ((String) -> Unit)? = null,
     private val monotonicTime: () -> Long = android.os.SystemClock::elapsedRealtime,
     private val limits: NeighborLimits = NeighborLimits(),
-    jitter: (Long) -> Long = { Random.nextLong(it + 1) }
+    jitter: (Long) -> Long = { Random.nextLong(it + 1) },
+    private val receiveSos: suspend (MeshPacket) -> ReceiveResult = { ReceiveResult.INVALID }
 ) {
     private val queue = Channel<suspend () -> Unit>(128)
     private val candidates = PeerCandidates(monotonicTime, jitter)
@@ -68,7 +69,7 @@ class NetworkController(
         if (profile?.deviceId != identity?.deviceId) {
             stopSession()
             mesh = identity?.let {
-                MeshRouter(it.deviceId, meshStore, System::currentTimeMillis, monotonicTime)
+                MeshRouter(it.deviceId, meshStore, System::currentTimeMillis, monotonicTime, receiveSos = receiveSos)
             }
         }
         profile = identity
@@ -375,6 +376,7 @@ class NetworkController(
         val peer = link.peerId?.let(MessageCodec::parseId) ?: return
         val result = mesh?.receiveDecoded(peer, decoded)
         trace("mesh_result", "msg" to decoded?.id, "type" to decoded?.type, "result" to result)
+        if (decoded?.type?.isSos == true) return
         if (result == ReceiveResult.DELIVERED) event("Final recipient acknowledged stored text")
         if (result == ReceiveResult.RECEIVED) event("Text received and stored")
     }

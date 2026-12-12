@@ -1,5 +1,5 @@
 // Date fake pentru demo. Fără bază de date — totul e în memorie.
-import type { Person, SosRequest } from "./types";
+import type { Person } from "./types";
 
 // Centrul hărții: București
 export const CENTER: [number, number] = [44.4268, 26.1025];
@@ -34,28 +34,4 @@ export function movePeople(people: Person[]): Person[] {
           lng: p.lng + (Math.random() - 0.5) * 0.0008,
         },
   );
-}
-
-// ─────────────────────────────────────────────
-// 👤 Persoana 2 (SOS) — generarea SOS-urilor fake
-// ─────────────────────────────────────────────
-const MESSAGES = [
-  "Am nevoie de ajutor!",
-  "Sunt rănit",
-  "Blocat în clădire",
-  "Probleme medicale",
-  "Nu găsesc ieșirea",
-  "Inundație în zonă",
-];
-
-export function randomSos(person: Person): SosRequest {
-  return {
-    id: `sos-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    personId: person.id,
-    lat: person.lat,
-    lng: person.lng,
-    message: MESSAGES[Math.floor(Math.random() * MESSAGES.length)],
-    status: "active",
-    createdAt: Date.now(),
-  };
 }

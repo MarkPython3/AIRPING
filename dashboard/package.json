@@ -2,10 +2,12 @@
   "name": "airping-dashboard",
   "version": "0.1.0",
   "private": true,
+  "engines": { "node": ">=24" },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test:sos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/sos.test.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

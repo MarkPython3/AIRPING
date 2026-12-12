@@ -10,3 +10,11 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+# Gson reads the stable SOS wire and Room JSON names throughout the delivery lifecycle.
+-keep class com.airping.app.sos.SosAlert { <fields>; }
+-keep class com.airping.app.sos.SosSubmission { <fields>; }
+-keep class com.airping.app.sos.SosConfirmation { <fields>; }
+-keep class com.airping.app.sos.SosSnapshot { <fields>; }
+-keep class com.airping.app.sos.SosProvisioning { <fields>; }
+-keepclassmembers enum com.airping.app.sos.SosCategory { *; }
+-keepclassmembers enum com.airping.app.sos.SosState { *; }

@@ -30,7 +30,7 @@ import com.airping.app.protocol.MessageCodec
 import com.airping.app.ui.theme.Air
 
 @Composable
-internal fun ProfileSetup(save: (String) -> Unit, storageError: String?) {
+internal fun ProfileSetup(save: (String) -> Unit, storageError: String?, openSos: () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 32.dp)
     ) {
@@ -44,7 +44,8 @@ internal fun ProfileSetup(save: (String) -> Unit, storageError: String?) {
             style = MaterialTheme.typography.bodyLarge,
             color = Air.colors.mute
         )
-        Spacer(Modifier.height(96.dp))
+        QuietButton("Emergency SOS", openSos, Modifier.padding(top = 24.dp), color = Air.colors.danger)
+        Spacer(Modifier.height(40.dp))
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             UsernameEditor(
                 initial = "",
@@ -64,7 +65,8 @@ internal fun SettingsScreen(
     permissions: List<PermissionStatus>,
     error: String?,
     save: (String) -> Unit,
-    openSettings: () -> Unit
+    openSettings: () -> Unit,
+    openSos: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter).padding(bottom = 32.dp)
@@ -86,9 +88,12 @@ internal fun SettingsScreen(
         permissions.forEach { Stat(it.label, if (it.granted) "Allowed" else "Missing", live = it.granted, warn = !it.granted) }
         QuietButton("Open Android settings", openSettings, Modifier.padding(top = 8.dp))
 
+        GroupTitle("Emergency SOS")
+        QuietButton("Open SOS and gateway settings", openSos, color = Air.colors.danger)
+
         GroupTitle("Privacy")
         Text(
-            "History lives on this phone and nowhere else. Every connection is checked with a code you compare in person. Messages are not end-to-end encrypted by AirPing itself.",
+            "Chat history lives on this phone. Every connection is checked with a code you compare in person. Relays can read chat messages. SOS details are encrypted to the event gateway and stored by the organizer system; organizer replies are authenticated. SOS does not include location.",
             style = MaterialTheme.typography.bodyMedium,
             color = Air.colors.mute
         )
