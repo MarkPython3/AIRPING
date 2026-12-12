@@ -11,13 +11,26 @@ npm run build
 npm run start -- --hostname 127.0.0.1 --port 3000
 ```
 
-Open http://127.0.0.1:3000. Use a fullscreen browser at 1440×900 or 1280×720. The landing page uses local optimized images and code-driven Canvas; it needs no generation API, external fonts, videos, audio or live participant data. The operational dashboard retains its existing public demo-feed network dependency.
+Open http://127.0.0.1:3000. Use fullscreen at 1920×1080 or 1280×720. The landing serves its artwork and scroll-scrubbed opening locally. The organizer console retains its existing public demo feed.
+
+To switch versions, stop the server at the terminal, then from the repository root run `git switch backup/landing-v1` for V1 or `git switch feat/cinematic-landing-v2` for V2. Repeat the launch commands above. To compare both at once, use two checkouts:
+
+```bash
+git fetch origin
+git worktree add --detach ../AIRPING-v1 origin/backup/landing-v1
+(cd ../AIRPING-v1/dashboard && npm ci && npm run dev -- --hostname 127.0.0.1 --port 3001)
+# In another terminal, with the original checkout on feat/cinematic-landing-v2:
+cd dashboard
+npm run dev -- --hostname 127.0.0.1 --port 3000
+```
+
+Open V1 on port 3001 and V2 on port 3000.
 
 For development: `npm run dev -- --hostname 127.0.0.1`. Existing HTTPS gateway rehearsal: `npm run demo` (requires the existing local provisioning described in `handoffs/sos.md`). Do not change or publish provisioning to present the landing page.
 
 ## Presenter controls
 
-- Scroll normally for packets, network formation and reversible transitions. No wheel interception, autoplay or scroll lock.
+- Scroll at your own pace. V2 uses 1.85 viewport heights between chapter centers, about 65% more travel than V1. Each feature has the same travel and a readable hold around its anchor. Small gestures ease the visual playhead, and the chapter keys jump directly.
 - Right arrow / Page Down: next chapter. Left arrow / Page Up: previous. Home: opening. End: final reveal. These keys leave focused links and controls alone.
 - The right-hand chapter rail jumps directly to a feature. The top “Get connected” link skips to the two final actions. Tab first reaches a skip link.
 - The page preserves anchor links and browser history. Reloading a chapter link returns to that chapter.
@@ -30,20 +43,20 @@ The scroll portion is **135 seconds**. All six features receive **15 seconds eac
 
 | Clock | Chapter | Speaking script / cue |
 |---|---|---|
-| 0:00–0:20 | Problem | “You come to a festival with your friends. One set later, you are in different parts of the crowd. You try to send a message, but everybody is competing for the same connection. The phones are there. The infrastructure is the bottleneck.” Slowly scroll from crowd to isolated participants. |
+| 0:00–0:20 | Problem | “You come to a festival with your friends. One set later, you are in different parts of the crowd. You try to send a message, but everybody is competing for the same connection. The phones are there. The infrastructure is the bottleneck.” Let the opening camera move through the crowd as you scroll into the illuminated mesh. |
 | 0:20–0:40 | Mesh | “AIRPING starts with the devices already around you. Nearby phones connect and relay messages. As people move, new forwarding opportunities appear. Watch this connection disappear and another relay take over. Nobody needs participant internet, though delivery still depends on the peers that become available.” Scroll through the alternative path. |
-| 0:40–0:55 | Private messages | “This is our actual Android chat interface. A message can travel through intermediate devices, and a receipt can come back. We show the relay journey here so you can understand what happens beyond the send button.” Scroll packet out and receipt back. |
-| 0:55–1:10 | Group chats | “Our next step is to take that same idea from two friends to the whole crew. One message, multiple people, even across different stages. This group experience is a product concept, not a feature we are claiming is finished.” Let the packet branch to group members. |
+| 0:40–0:55 | Private messages | “This is our actual Android chat interface. A message can travel through intermediate devices, and a receipt can come back. We show the relay journey here so you can understand what happens beyond the send button.” Watch Mara’s Android screen send and Ioana’s receive the same message. Continue the scroll to bring the receipt back. |
+| 0:55–1:10 | Group chats | “Our next step is to take that same idea from two friends to the whole crew. One message, multiple people, even across different stages. This group experience is a product concept, not a feature we are claiming is finished.” Watch the three branches reach the main stage, food court and gate. |
 | 1:10–1:25 | Find my friend | “We also want to turn finding a friend into a direction, rather than another conversation. Location exchange has a separate prototype. The compass you see is our proposed interface; it still needs integration, location permission and a usable position fix.” Follow the rotating direction. |
-| 1:25–1:40 | Meeting points | “Once we have positions and crowd conditions together, coordination becomes more interesting. Could we suggest a better place to meet, then guide everyone toward it? This visualization explains the idea. The recommendation algorithm is future work, not an optimization guarantee.” Reveal density, contributions, meeting point and direction arrows. |
-| 1:40–1:55 | SOS | “For help, our code includes an encrypted priority SOS pipeline through a gateway to persistent organizer incidents, with acknowledgements. The latest phone screen currently uses the simpler demo flow. Neither sends SOS location or guarantees delivery; this supplements emergency services.” Follow the schematic, not a location marker. |
-| 1:55–2:10 | Organizers | “For organizers, the other side is visibility: participant distribution, crowd density, busy zones and incident management. This is the actual console with clearly simulated crowd data. Let’s finish by opening the working product, rather than another slide.” Prepare to open the console. |
-| 2:10–2:15 | Reveal | “AIRPING. No signal. Still connected. The crowd becomes the network.” Finish the brand convergence. |
+| 1:25–1:40 | Meeting points | “Once we have positions and crowd conditions together, coordination becomes more interesting. Could we suggest a better place to meet, then guide everyone toward it? This visualization explains the idea. The recommendation algorithm is future work, not an optimization guarantee.” Start at the geometric midpoint. Scroll through the staged crowd hotspot, shifted meeting point and direction arrows. |
+| 1:40–1:55 | SOS | “For help, our code includes an encrypted priority SOS pipeline through a gateway to persistent organizer incidents, with acknowledgements. The latest phone screen currently uses the simpler demo flow. Neither sends SOS location or guarantees delivery; this supplements emergency services.” Follow the priority packet to the organizer and the white acknowledgement back. |
+| 1:55–2:10 | Organizers | “For organizers, the other side is visibility: participant distribution, crowd density, busy zones and incident management. This is the actual console with clearly simulated crowd data. Let’s finish by opening the working product, rather than another slide.” Scroll through zones, heatmap and the staged SOS action panel. |
+| 2:10–2:15 | Reveal | “AIRPING. No signal. Still connected. The crowd becomes the network.” Let the participants form the Android mark, then scroll through the signal pulse to reveal both buttons. |
 | 2:15–3:00 | Live product | Click **Organizer Login**, then **Open local organizer console**. “This version runs on the event computer; account sign-in is not implemented. The crowd data is simulated. Here are the zones and density controls. I can isolate a zone, adjust the congestion threshold, and change the map layers. If a rehearsal SOS has arrived, here are its receipt and management actions. The map position is simulated, because the phone sends no SOS location.” Demonstrate a rehearsed existing incident only; do not activate a real emergency or promise a live physical mesh round trip. Finish by 3:00. |
 
 ## Verified product boundaries
 
-Inspected on December 12, 2026. Authorized remote: `https://github.com/MarkPython3/AIRPING.git`. Main remains `00d6167`. This branch starts at **`origin/integration/design-sos` / `c1a29c4`**, which includes redesign, SOS and the newest Beach Please dashboard (`9350d40` merged at `b1a1e41`). Relevant open integration PR: #2. The location branch `cf7beb2` was inspected and is **not merged**.
+V2 was branched from the exact V1 snapshot at `5d50a1a`. It includes teammate integration through `origin/integration/design-sos` at `fa8054c`, including Festival HQ, the demo SOS list updates and the Nearby list fix. Location coordinate exchange remains on its separate prototype branch.
 
 | Surface | Evidence and presentation treatment |
 |---|---|
@@ -64,42 +77,28 @@ Do not commit the environment file, an APK with test provisioning, signing keys 
 
 ## Creative assets and reproducibility
 
-Three Higgsfield stills were explicitly approved at **2 credits each / 6 total**, generated using existing credits only. Balance after generation: **274**. No video, paid infrastructure, subscription change, refill or purchase. The user subsequently authorized careful autonomous use of remaining credits; purchases, auto-refill, upgrades and monetary transactions remain prohibited. This implementation used no further credits.
+V2 reuses the three V1 Higgsfield stills and adds one four-second Kling 3.0 Turbo shot based on the V1 crowd still. V2 consumed **6 existing credits**, leaving **268**. Seedance declined the request because the workspace is on Starter and charged zero credits.
 
-`docs/creative/higgsfield-assets.json` records the exact brand lock, prompts and model parameters. Files are optimized local WebP assets under `dashboard/public/pitch/`:
-
-- `higgsfield-festival.webp`: cinematic crowd dissolves into the persistent code-drawn participants; a faint echo returns at the closing mark.
-- `higgsfield-studio.webp`: original lighting environment behind real Android messaging and SOS screenshots; no generated phone screen.
-- `higgsfield-terrain.webp`: abstract spatial relief under the compass/meeting-point concept overlays; not a map or navigation source.
-- `chat.webp`, `sos.webp`: real Compose UI with staged screenshot-fixture state. Android capture: from `app/`, run `gradle :app:testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest.chatDark' --tests '*ScreenshotTest.sosDark'`. The small SOS screenshot fixture addition has no production effect.
-- `dashboard.webp`: actual local console at 1440×900, captured with an empty isolated SOS database and the external public demo feed blocked. Contains only simulated crowd data, no participant alerts, names or identifiers. Never regenerate from a real organizer session without isolation.
-
-All semantic overlays, mesh links, packets, compass direction, meeting-point emergence, SOS schematic and brand convergence are Canvas/HTML. No asset or generated UI changes the actual app. The animation draws only on scroll/resize, caps pixel density at 2× and uses a bounded crowd/edge count. No background animation loop runs while idle.
+- `public/pitch/v2/festival-*.webp` contains the scene as local still frames. The scroll position chooses the frame in either direction.
+- The presentation uses real Android sending, receiving, delivered and SOS UI rendered by the Compose screenshot fixture. The chat crops remove unused white space. From `app/`, run `gradle :app:testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest.pitch*'` to render the fixtures.
+- The console image combines the actual map in an alert-free snapshot and the actual SOS actions pane with one synthetic incident. The crowd is simulated. The image contains no real participant data or SOS map location.
+- Canvas draws the mesh, reroute, packets, compass, staged meeting point, SOS pipeline and Android mark. The canvas redraws on scroll and resize. In reduced motion, the story reads as stacked sections with a still opening.
 
 ## Validation
 
-- Production Next.js build and TypeScript check. Landing route: approximately 7.6 KB plus the framework shared bundle; all six optimized still/UI assets total approximately 604 KB.
-- Existing four SOS backend tests plus download URL validation; no Android mesh simulations repeated.
-- Real Android UI screenshot rendering for messaging, Nearby and SOS.
-- Browser checks at 1440×900, 1280×720 and 390×844: all chapters, native scroll, exact reverse restoration, fractional packet movement, chapter keys, final actions, reduced motion and public-host console/API denial.
-- The production local organizer entry, actual Leaflet map mount, live SSE incident and real browser acknowledgement/in-progress/resolution were verified against an isolated temporary database. The existing API smoke test also passed. Console components are retained unchanged in `DashboardClient.tsx`. No account login test can be claimed because no account login exists. No fresh physical Android→radio→gateway round trip is claimed.
-- Public landing makes no external API/font/generation requests. Assets are served locally. Snapshot has no real participant data.
+V2 frontend checks cover desktop, laptop and mobile layouts, chapter keys, short wheel gestures, reverse scroll, reduced motion, both CTA destinations and public-host console redirects. The production build includes TypeScript verification. No Android mesh or backend regression suite was run for these presentation changes.
 
-Run checks from `dashboard/`:
+From `dashboard/`, run:
 
 ```bash
-npm run test:sos
-node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/download.test.mjs
 npm run build
-# Optional browser dependency; do not commit resulting local install changes:
+# Optional install for the browser check
 npm install --no-save --package-lock=false playwright
 AIRPING_BROWSER=/usr/bin/google-chrome node scripts/check-pitch.cjs
-# Starts its own isolated production server; includes the pitch and real SOS API/browser checks:
-AIRPING_BROWSER=/usr/bin/google-chrome node scripts/check-console.cjs
 ```
 
 The browser checker defaults to http://127.0.0.1:3000; set `AIRPING_PITCH_ORIGIN` for another local port. Run without a configured APK URL to exercise the pending-release fallback. `AIRPING_PLAYWRIGHT_MODULE` supports a preinstalled Playwright module path. Review screenshots are written to `/tmp`, not the repository.
 
 ## Publication
 
-Dedicated branch: `feat/cinematic-landing`, pull request targets `main`. The baseline includes the teammate integration history, so the PR's complete diff against old main necessarily contains those existing changes. Landing-specific operational changes are limited to a server wrapper and local-only route guard; the dashboard client is moved byte-for-byte, and backend/gateway/mesh logic is preserved. Do not merge without explicit authorization.
+V1 is preserved on `backup/landing-v1` and the original `feat/cinematic-landing` branch. V2 is published separately on `feat/cinematic-landing-v2`. Both pull requests target `main`. The V2 branch also includes the teammate integration history described above.

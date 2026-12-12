@@ -91,7 +91,7 @@ class ScreenshotTest {
         StoredMessage("p1", "1", true, "Got here! Gate B was so quick", now - 64 * min, ChatDelivery.FORWARDED.name)
     )
 
-    @Test fun sosDark() = shot("09-sos-dark", dark = true) {
+    @Test fun pitchSos() = shot("13-pitch-sos") {
         val model = androidx.compose.runtime.remember {
             com.airping.app.AirPingViewModel(org.robolectric.RuntimeEnvironment.getApplication())
         }
@@ -123,6 +123,31 @@ class ScreenshotTest {
     @Test fun chat() = shot("04-chat") { ChatBody() }
 
     @Test fun chatDark() = shot("05-chat-dark", dark = true) { ChatBody() }
+
+    @Test fun pitchChatSending() = shot("10-pitch-chat-sending") {
+        PitchChat("Ioana", true, StoredMessage.SENDING)
+    }
+
+    @Test fun pitchChatDelivered() = shot("11-pitch-chat-delivered") {
+        PitchChat("Ioana", true, StoredMessage.DELIVERED)
+    }
+
+    @Test fun pitchChatIncoming() = shot("12-pitch-chat-incoming") {
+        PitchChat("Mara", false, StoredMessage.RECEIVED)
+    }
+
+    @Composable
+    private fun PitchChat(peer: String, outgoing: Boolean, status: String) {
+        ChatContent(
+            key = "p1", name = peer, connected = false, meshVerified = true,
+            history = listOf(
+                StoredMessage("p1", "3", outgoing, "Meet at the sound desk?", now, status),
+                StoredMessage("p1", "2", !outgoing, "I’m near the main stage.", now - min, StoredMessage.RECEIVED),
+                StoredMessage("p1", "1", outgoing, "Where did everyone go?", now - 2 * min, StoredMessage.DELIVERED)
+            ),
+            canLoadMore = false, loadMore = {}, send = { true }, onBack = {}, initialDraft = ""
+        )
+    }
 
     @Test fun network() = shot("06-network") {
         Frame(Section.DIAGNOSTICS, 1) {

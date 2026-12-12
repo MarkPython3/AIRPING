@@ -1,181 +1,354 @@
 "use client";
-import { useEffect, useRef, type RefObject } from "react";
 
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
+import { useLayoutEffect, useRef } from "react";
+
+type Point = readonly [number, number];
+const GREEN = "#5ce79a";
+const INK = "#f5f5f6";
+const RED = "#ff665b";
+export const clamp = (value: number) => Math.min(1, Math.max(0, value));
+export const ease = (value: number) => {
+  const t = clamp(value);
+  return t * t * (3 - 2 * t);
+};
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const random = (n: number) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
-const people = Array.from({ length: 270 }, (_, i) => {
-  const angle = random(i + 1) * Math.PI * 2;
-  const radius = Math.sqrt(random(i + 500));
-  return { x: .5 + Math.cos(angle) * radius * .43, y: .49 + Math.sin(angle) * radius * .34, size: 1.1 + random(i + 1000) * 1.3 };
-});
-// These prominent participants belong to the same field throughout the story.
-const friends = [{ x: .17, y: .62 }, { x: .32, y: .48 }, { x: .45, y: .57 }, { x: .58, y: .4 }, { x: .72, y: .49 }, { x: .84, y: .31 }];
+const move = (a: Point, b: Point, t: number): Point => [mix(a[0], b[0], t), mix(a[1], b[1], t)];
+const random = (seed: number) => {
+  const n = Math.sin(seed * 721.13 + 19.7) * 43758.5453;
+  return n - Math.floor(n);
+};
 
-export default function Crowd({ progress, reduced }: { progress: RefObject<number>; reduced: boolean }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
-    const ctx = el.getContext("2d");
-    if (!ctx) return;
-    let raf = 0;
-    function draw() {
-      if (!el || !ctx) return;
-      const { width: w, height: h } = el.getBoundingClientRect();
-      const dpr = Math.min(devicePixelRatio || 1, 2);
-      if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr); }
+// The same participants survive the camera moves. Only the highlighted routes change.
+const crowd = Array.from({ length: 330 }, (_, i): Point => {
+  const angle = random(i + 100) * Math.PI * 2;
+  const radius = Math.sqrt(random(i + 500));
+  return [.48 + Math.cos(angle) * radius * .46, .52 + Math.sin(angle) * radius * .39];
+});
+const camera = [
+  [.69, .50, .83], [.50, .61, .97], [.72, .62, .68],
+  [.50, .61, .97], [.35, .57, .81], [.68, .55, .81],
+  [.55, .66, .90], [.50, .53, 1.03], [.50, .45, .90],
+];
+const route: Point[] = [[.13,.68],[.28,.53],[.43,.68],[.60,.55],[.75,.65],[.87,.46]];
+const alternate: Point = [.52,.82];
+const arc = (x: number, y: number, c1: Point, c2: Point, end: Point, t: number): Point =>
+  move(move(move([x,y],c1,t),move(c1,c2,t),t),move(move(c1,c2,t),move(c2,end,t),t),t);
+
+export default function Crowd({ position, reduced }: { position: number; reduced: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const redraw = useRef<() => void>(() => {});
+
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+    const resize = new ResizeObserver(() => redraw.current());
+    resize.observe(ref.current);
+    return () => resize.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+
+    const draw = () => {
+      const { width, height } = canvas.getBoundingClientRect();
+      if (!width || !height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelWidth = Math.round(width * dpr);
+      const pixelHeight = Math.round(height * dpr);
+      if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+      if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      const track = el.closest(".pitch-track");
-      const p = reduced ? 1 : Math.max(0, Math.min(8, -(track?.getBoundingClientRect().top ?? 0) / (innerHeight * 1.12)));
+      ctx.clearRect(0, 0, width, height);
+
+      const p = reduced ? 1 : position;
       const scene = Math.round(p);
-      const local = clamp((p - scene + .45) / .9);
-      const peers = friends.map((a, i) => ({
-        x: a.x + Math.sin(p + i) * .012,
-        y: a.y + Math.cos(p + i) * .012 + (scene === 4 && i === 5 ? local * .16 : 0),
-      }));
-      const signal = getComputedStyle(el).getPropertyValue("--signal").trim() || "#4fd787";
-      const ink = "#f5f5f6";
-      const xy = (point: { x: number; y: number }) => [point.x * w, point.y * h] as const;
-      const line = (x1: number, y1: number, x2: number, y2: number, color: string, alpha = 1, width = 1) => { ctx!.globalAlpha = alpha; ctx!.strokeStyle = color; ctx!.lineWidth = width; ctx!.beginPath(); ctx!.moveTo(x1, y1); ctx!.lineTo(x2, y2); ctx!.stroke(); };
-      const dot = (x: number, y: number, r: number, color: string, alpha = 1) => { ctx!.globalAlpha = alpha; ctx!.fillStyle = color; ctx!.beginPath(); ctx!.arc(x, y, r, 0, Math.PI * 2); ctx!.fill(); };
-      const text = (value: string, x: number, y: number, color = "#8e8e93", size = 10, align: CanvasTextAlign = "left") => { ctx!.globalAlpha = 1; ctx!.fillStyle = color; ctx!.font = `500 ${size}px ui-monospace, monospace`; ctx!.textAlign = align; ctx!.fillText(value, x, y); };
-      const ring = (x: number, y: number, radius: number, color: string, alpha: number) => { ctx!.globalAlpha = alpha; ctx!.strokeStyle = color; ctx!.lineWidth = 1; ctx!.beginPath(); ctx!.arc(x, y, radius, 0, Math.PI * 2); ctx!.stroke(); };
-      const converge = clamp((p - 7.35) / .65);
-      const network = clamp(p * 1.4) * (1 - converge);
-      // A restrained site grid gives the crowd a physical scale, without invented telemetry.
-      if (converge < .95 && scene !== 6) {
-        ctx.globalAlpha = .18 * (1 - converge); ctx.strokeStyle = "#55555a"; ctx.lineWidth = .5;
-        for (let x = .06 * w; x < w; x += w / 12) { ctx.beginPath(); ctx.moveTo(x, h * .14); ctx.lineTo(x, h * .86); ctx.stroke(); }
-        for (let y = .14 * h; y < h * .88; y += h / 12) { ctx.beginPath(); ctx.moveTo(.06 * w, y); ctx.lineTo(.97 * w, y); ctx.stroke(); }
-        text("MAIN STAGE", .48 * w, .145 * h, "#66666c", 9, "center");
-        line(w * .38, h * .17, w * .62, h * .17, "#8e8e93", .4);
-        text("GATE B", .1 * w, .82 * h, "#66666c", 9);
-        text("SOUND DESK", .72 * w, .77 * h, "#66666c", 9);
-      }
-      // Density is explicitly conceptual: it is not the dashboard simulation or a recommendation algorithm.
-      if (scene === 5 || scene === 7) {
-        for (const [cx, cy, radius] of [[.5, .28, .23], [.76, .64, .16], [.23, .42, .13]]) {
-          const gradient = ctx.createRadialGradient(cx * w, cy * h, 0, cx * w, cy * h, radius * w);
-          gradient.addColorStop(0, "rgba(255,132,65,.24)"); gradient.addColorStop(.4, "rgba(236,177,70,.10)"); gradient.addColorStop(1, "rgba(236,177,70,0)");
-          ctx.globalAlpha = 1; ctx.fillStyle = gradient; ctx.fillRect(0, 0, w, h);
-        }
-        text(scene === 5 ? "ILLUSTRATIVE CROWD DENSITY" : "DEMONSTRATION DATA", w * .5, h * .88, "#b3a581", 9, "center");
-      }
-      const moved = people.map((a, i) => ({ ...a, x: a.x + Math.sin(p * 1.3 + i) * .012 * network, y: a.y + Math.cos(p + i) * .012 * network }));
-      let edges = 0;
-      for (let i = 0; i < moved.length && edges < 250; i++) {
-        for (let j = i + 1; j < moved.length && edges < 250; j++) {
-          const a = moved[i], b = moved[j];
-          const dist = Math.hypot(a.x - b.x, a.y - b.y);
-          if (dist < .073 && dist > .025) {
-            line(...xy(a), ...xy(b), signal, network * .17 * (scene === 6 ? .35 : 1)); edges++;
-          }
-        }
-      }
-      moved.forEach((a, i) => {
-        let [x, y] = xy(a);
-        // Every person becomes a point in the actual Android launcher mark: two arcs and one signal dot.
-        const arc = i < 128 ? 0 : i < 250 ? 1 : 2;
-        const t = arc === 0 ? i / 127 : (i - 128) / 121;
-        const angle = -Math.PI * .76 + t * Math.PI * .52;
-        const r = arc === 0 ? w * .21 : w * .125;
-        const targetX = arc === 2 ? w * .5 + (random(i) - .5) * 8 : w * .5 + Math.cos(angle) * r;
-        const targetY = arc === 2 ? h * .62 + (random(i + 40) - .5) * 8 : h * .62 + Math.sin(angle) * r;
-        x = mix(x, targetX, converge); y = mix(y, targetY, converge);
-        dot(x, y, mix(a.size, 1.8, converge), converge > .7 && arc === 2 ? signal : ink, mix(.2 + random(i + 4) * .45, .95, converge));
-      });
-      if (converge > .95) {
-        // Resolve the illustrative participants to the exact existing launcher geometry.
-        ctx.clearRect(0,0,w,h);
-        ctx.save();
-        const scale = w * .31 / 34;
-        ctx.translate(w*.5 - 54*scale, h*.62 - 65*scale);
-        ctx.scale(scale,scale); ctx.globalAlpha=1; ctx.strokeStyle=ink; ctx.lineWidth=3.2; ctx.lineCap="round";
-        ctx.stroke(new Path2D("M37,47 C46.4,37.6 61.6,37.6 71,47 M44,55 C49.5,49.5 58.5,49.5 64,55"));
-        ctx.fillStyle=signal; ctx.beginPath(); ctx.arc(54,65,3.5,0,Math.PI*2); ctx.fill(); ctx.restore();
-        ctx.globalAlpha = 1; ctx.fillStyle = ink; ctx.font = `600 ${Math.min(w * .075, 46)}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.fillText("AirPing.", w * .5, h * .77); return;
-      }
-      const routeColor = scene === 6 ? "#ff453a" : signal;
-      if (scene > 0) {
-        peers.forEach((a, i) => {
-          const [x, y] = xy(a);
-          dot(x, y, 4, signal, (1 - converge)); ring(x, y, 11, signal, .3 * (1 - converge));
-          if (i < peers.length - 1) {
-            const b = peers[i + 1];
-            // A disappearing connection has a visible alternate relay, synchronized to scroll.
-            if (scene === 1 && i === 2 && local > .35) {
-              const relay = { x: .51, y: .64 };
-              ctx.setLineDash([3, 5]); line(x, y, ...xy(b), "#8e8e93", .25); ctx.setLineDash([]);
-              line(x, y, ...xy(relay), signal, .75); line(...xy(relay), ...xy(b), signal, .75); dot(...xy(relay), 3, signal);
-            } else line(x, y, ...xy(b), routeColor, .6 * (1 - converge), 1.3);
-          }
-        });
-        if ([1, 2, 3, 6].includes(scene)) {
-          const back = local > .7;
-          const route = scene === 1 && local > .35 ? [...peers.slice(0, 3), { x: .51, y: .64 }, ...peers.slice(3)] : peers;
-          const packet = back ? (1 - (local - .7) / .3) : local / .7;
-          const distance = clamp(packet) * (route.length - 1);
-          const part = Math.min(route.length - 2, Math.floor(distance));
-          const a = route[part], b = route[part + 1], t = distance - part;
-          const x = mix(a.x, b.x, t) * w, y = mix(a.y, b.y, t) * h;
-          ring(x, y, 13, routeColor, .24); dot(x, y, 5, back ? ink : routeColor);
-          text(back ? "ACKNOWLEDGEMENT ←" : scene === 6 ? "PRIORITY SOS →" : "MESSAGE →", x, y - 22, back ? ink : routeColor, 9, "center");
-          if (scene === 3) peers.filter((_, i) => i % 2).forEach((a) => { ring(...xy(a), 23 * local + 9, signal, .5); text("CREW", a.x * w, a.y * h + 30, signal, 9, "center"); });
-        }
-      } else {
-        const [x, y] = xy(peers[0]);
-        ring(x, y, 30, ink, .35); dot(x, y, 5, ink);
-        text("YOU", x, y + 49, ink, 10, "center");
-        text("NO SIGNAL", w * .76, h * .31, "#8e8e93", 11, "center");
-        for (let i = 0; i < 4; i++) line(w * .715 + i * 10, h * .26, w * .715 + i * 10, h * .26 - 5 - i * 5, "#55555a", .6, 5);
-        line(w * .70, h * .27, w * .79, h * .20, ink, .7, 1.2);
-      }
-      if (scene === 4 || scene === 5) {
-        const center = { x: .51, y: .62 }, [cx, cy] = xy(center);
-        if (scene === 5) {
-          peers.filter((_, i) => i % 2 === 0).forEach((a) => { ctx.setLineDash([3, 6]); line(...xy(a), cx, cy, ink, .4 * local); ctx.setLineDash([]); });
-          ring(cx, cy, 21 + 9 * local, signal, .5); dot(cx, cy, 5, signal, clamp(local * 3));
-          peers.filter((_, i) => i % 2 === 0).forEach((a) => {
-            const [x,y] = xy(a), angle = Math.atan2(cy-y,cx-x)+Math.PI/2;
-            ctx!.save(); ctx!.translate(mix(x,cx,local*.5),mix(y,cy,local*.5)); ctx!.rotate(angle);
-            ctx!.globalAlpha = local; ctx!.fillStyle = signal; ctx!.beginPath(); ctx!.moveTo(0,-9); ctx!.lineTo(4,5); ctx!.lineTo(-4,5); ctx!.closePath(); ctx!.fill(); ctx!.restore();
-          });
-          text("PROPOSED MEETING POINT", cx, cy + 47, signal, 10, "center");
+      const local = clamp(p - scene + .5);
+      const emphasis = reduced ? 1 : ease((.5 - Math.abs(p - scene)) / .22);
+      const mobile = width < 650;
+      const compact = width < 1000;
+      const unit = Math.min(width, height);
+      const fontSize = mobile ? 10 : width < 1200 ? 13 : 15;
+      const px = ([x,y]: Point): Point => [x * width, y * height];
+      const line = (start: Point, end: Point, color: string, alpha = 1, weight = 1) => {
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = weight;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(...px(start));
+        ctx.lineTo(...px(end));
+        ctx.stroke();
+      };
+      const circle = (at: Point, radius: number, color: string, alpha = 1, stroke = false) => {
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(...px(at), radius, 0, Math.PI * 2);
+        if (stroke) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
         } else {
-          const [x, y] = xy(peers[0]);
-          ring(x, y, w * .14, ink, .2); ring(x, y, w * .105, ink, .1);
-          const angle = Math.atan2((peers[5].y - peers[0].y) * h, (peers[5].x - peers[0].x) * w) + Math.PI / 2;
-          ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
-          ctx.globalAlpha = 1; ctx.fillStyle = signal; ctx.beginPath(); ctx.moveTo(0, -w * .09); ctx.lineTo(9, 14); ctx.lineTo(0, 7); ctx.lineTo(-9, 14); ctx.closePath(); ctx.fill(); ctx.restore();
-          text("N", x, y - w * .16, ink, 10, "center");
-          text("COMPASS / CONCEPT", x, y + w * .19, signal, 9, "center");
-          text("FRIEND", peers[5].x * w, peers[5].y * h - 24, signal, 10, "center");
+          ctx.fillStyle = color;
+          ctx.fill();
+        }
+      };
+      const label = (at: Point, value: string, color = INK, alpha = 1) => {
+        const [x,y] = px(at);
+        ctx.globalAlpha = alpha;
+        ctx.font = `600 ${fontSize}px ui-monospace, monospace`;
+        ctx.textAlign = "center";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = "#080a09";
+        ctx.strokeText(value, x, y);
+        ctx.fillStyle = color;
+        ctx.fillText(value, x, y);
+      };
+      const node = (at: Point, color: string, alpha = 1, primary = false) => {
+        circle(at, primary ? 18 : 11, color, .16 * alpha);
+        circle(at, primary ? 14 : 9, color, .65 * alpha, true);
+        circle(at, primary ? 6 : 4, color, alpha);
+      };
+      const packet = (path: Point[], time: number, color: string, alpha = 1) => {
+        const along = (progress: number) => {
+          const t = clamp(progress) * (path.length - 1);
+          const edge = Math.min(path.length - 2, Math.floor(t));
+          return move(path[edge], path[edge + 1], t - edge);
+        };
+        for (let i = 9; i > 0; i--) {
+          circle(along(time - i * .013), 3 + (9 - i) * .3, color, (10 - i) * .055 * alpha);
+        }
+        const head = along(time);
+        circle(head, 19, color, .17 * alpha);
+        circle(head, 10, color, .85 * alpha, true);
+        circle(head, 5, INK, alpha);
+        return head;
+      };
+      const arrow = (from: Point, toward: Point, size: number, color: string, alpha: number) => {
+        const [x,y] = px(from);
+        const [tx,ty] = px(toward);
+        ctx.save();
+        ctx.translate(x,y);
+        ctx.rotate(Math.atan2(ty-y,tx-x) + Math.PI/2);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0,-size);
+        ctx.lineTo(size * .26,size * .5);
+        ctx.lineTo(0,size * .25);
+        ctx.lineTo(-size * .26,size * .5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      };
+
+      const start = Math.floor(p);
+      const end = Math.min(8, start + 1);
+      const transition = ease((p - start - .18) / .64);
+      const [cx, cy, zoom] = camera[start].map((v, i) => mix(v, camera[end][i], transition));
+      const dissolve = ease(p / .94);
+      const assemble = ease((p - 7.47) / .45);
+      const logoCenter: Point = mobile ? [.5,.53] : [.5,.38];
+      const logoScale = Math.min(width * .32, height * .32) / 34;
+      const logoPoint = ([x,y]: Point): Point => [
+        logoCenter[0] + (x-54) * logoScale / width,
+        logoCenter[1] + (y-65) * logoScale / height,
+      ];
+      const points = crowd.map((point, i): Point => {
+        const source: Point = [
+          (mobile ? .5 : cx) + (point[0] - .5) * zoom + Math.sin(p * 2 + i) * .013,
+          (mobile ? Math.max(.64, cy) : cy) + (point[1] - .5) * zoom + Math.cos(p + i) * .013,
+        ];
+        let destination: Point;
+        if (i < 145) destination = arc(37,47,[46.4,37.6],[61.6,37.6],[71,47],i/144);
+        else if (i < 285) destination = arc(44,55,[49.5,49.5],[58.5,49.5],[64,55],(i-145)/139);
+        else destination = [54 + (random(i) - .5)*5, 65 + (random(i+1) - .5)*5];
+        return move(source, logoPoint(destination), assemble);
+      });
+      const landscape = 1 - .63 * (
+        Math.max(0, 1 - Math.abs(p-2)*2) + Math.max(0, 1 - Math.abs(p-6)*2) + Math.max(0, 1 - Math.abs(p-7)*2)
+      );
+      const meshAlpha = dissolve * (1 - assemble) * landscape;
+      if (meshAlpha > .015) {
+        for (let i = 0; i < points.length; i++) {
+          const a = points[i];
+          let links = 0;
+          for (let j = i + 1; j < points.length && links < 2; j++) {
+            const b = points[j];
+            const distance = ((a[0]-b[0]) * width/height) ** 2 + (a[1]-b[1]) ** 2;
+            if (distance > .0008 && distance < .008) {
+              line(a,b,GREEN,.19 * meshAlpha);
+              links++;
+            }
+          }
         }
       }
-      if (scene === 6) {
-        // Topology only. SOS has no participant position or location marker.
-        const labels = ["PHONE", "RELAY", "GATEWAY", "BACKEND", "ORGANIZER"];
-        labels.forEach((label, i) => {
-          const x = w * (.12 + i * .19), y = h * .85;
-          dot(x, y - 24, 3, i === 0 ? "#ff453a" : ink);
-          if (i < 4) line(x + 9, y - 24, x + w * .19 - 9, y - 24, "#8e8e93", .45);
-          text(label, x, y, i === 0 ? "#ff453a" : "#8e8e93", 8, "center");
+      points.forEach((point,i) => {
+        const alpha = mix(.13 + dissolve * .32 + random(i+2)*.22, .97, assemble) * landscape;
+        circle(point, mix(1 + random(i)*1.6, 2.8, assemble), i >= 285 && assemble > .4 ? GREEN : INK, alpha * (1 - ease((assemble - .82)/.18)));
+      });
+
+      if (p > 7.47 && !reduced) {
+        const [x,y] = px(logoPoint([54,65]));
+        const mark = ease((assemble - .66) / .34);
+        ctx.save();
+        ctx.translate(x - 54*logoScale,y - 65*logoScale);
+        ctx.scale(logoScale,logoScale);
+        ctx.strokeStyle = INK;
+        ctx.fillStyle = GREEN;
+        ctx.lineWidth = 2.1;
+        ctx.globalAlpha = mark;
+        ctx.stroke(new Path2D("M37,47 C46.4,37.6 61.6,37.6 71,47 M44,55 C49.5,49.5 58.5,49.5 64,55"));
+        ctx.fill(new Path2D("M54,61.5 A3.5,3.5 0,1 0,54,68.5 A3.5,3.5 0,1 0,54,61.5 Z"));
+        ctx.restore();
+        const wave = clamp((p-7.77)/.23);
+        if (wave > 0 && wave < 1) circle(logoCenter, 16 + wave * unit * .36,GREEN,Math.sin(wave*Math.PI)*.74,true);
+      }
+
+      if (scene === 0) {
+        const at: Point = mobile ? [.65,.68] : [.74,.52];
+        node(at, INK, emphasis * (.6 + .4 * local), true);
+        const drop = ease((local-.52)/.38);
+        for (let i=0; i<4; i++) {
+          const x = at[0] + (i*9-14)/width;
+          const y = at[1] - 33/height;
+          line([x,y],[x,y-(5+i*4)/height], INK, emphasis * (i === 0 ? 1 : 1 - drop),4);
+        }
+        label([at[0],at[1]+35/height],"NO SIGNAL",INK,emphasis);
+      }
+
+      if (scene === 1) {
+        const fit = ([x,y]: Point): Point => [x, mobile ? .32 + y*.64 : y];
+        const peers = route.map((point,i) => fit(move(point,[point[0]+Math.sin(i)*.026,point[1]+Math.cos(i)*.049],local)));
+        const detour = fit(alternate);
+        const breakage = ease((local-.31)/.13);
+        const open = ease((local-.38)/.11);
+        for (let i=0;i<peers.length-1;i++) {
+          if (i===2) continue;
+          line(peers[i],peers[i+1],GREEN,.89*emphasis,2.4);
+        }
+        ctx.setLineDash([6,8]);
+        line(peers[2],peers[3],INK,.66*breakage*emphasis,2);
+        ctx.setLineDash([]);
+        line(peers[2],peers[3],GREEN,(1-breakage)*.9*emphasis,2.4);
+        line(peers[2],detour,GREEN,open*emphasis,2.4);
+        line(detour,peers[3],GREEN,open*emphasis,2.4);
+        peers.forEach((point,i)=>node(point,GREEN,emphasis,i===0 || i===5));
+        node(detour,GREEN,open*emphasis);
+        const at = local < .33
+          ? packet(peers.slice(0,3),local/.33,GREEN,emphasis)
+          : packet([peers[2],detour,...peers.slice(3)],(local-.33)/.67,GREEN,emphasis);
+        label([peers[0][0],peers[0][1]+34/height],"SENDER",INK,emphasis);
+        label([peers[5][0],peers[5][1]-27/height],"RECIPIENT",INK,emphasis);
+        label([at[0],at[1]-21/height],"MESSAGE",GREEN,emphasis);
+        label([detour[0],detour[1]+28/height],"ALTERNATE RELAY",GREEN,open*emphasis);
+      }
+
+      if (scene === 2) {
+        const y = mobile ? .83 : .72;
+        const path: Point[] = [[mobile ? .12:.49,y],[.61,y+.065],[.72,y+.045],[.83,y-.045],[mobile ? .88:.93,y]];
+        for (let i=0;i<path.length-1;i++) line(path[i],path[i+1],GREEN,.48*emphasis,2);
+        path.forEach((point,i)=>node(point,GREEN,emphasis,i===0 || i===4));
+        const returning = local >= .65;
+        const at = packet(returning ? [...path].reverse() : path, returning ? (local-.65)/.35 : local/.65,returning?INK:GREEN,emphasis);
+        label([at[0],at[1]+29/height],returning?"RECEIPT":"MESSAGE",returning?INK:GREEN,emphasis);
+      }
+
+      if (scene === 3) {
+        const sender: Point = [.5,mobile ? .61 : .56];
+        const hub: Point = [.5,mobile ? .72 : .67];
+        const recipients: Point[] = [[.19,.76],[.5,.84],[.81,.76]];
+        line(sender,hub,GREEN,.85*emphasis,2.8);
+        node(sender,INK,emphasis,true);
+        node(hub,GREEN,emphasis);
+        label([sender[0],sender[1]-27/height],"ONE GROUP MESSAGE",INK,emphasis);
+        if (local < .36) packet([sender,hub],local/.36,GREEN,emphasis);
+        recipients.forEach((point,i)=>{
+          const arrive = clamp((local-.30-i*.045)/.23);
+          line(hub,point,GREEN,.72*emphasis,2.4);
+          node(point,arrive>=1?GREEN:INK,emphasis,true);
+          if (arrive>0 && arrive<1) packet([hub,point],arrive,GREEN,emphasis);
+          label([point[0],point[1]+31/height],["MAIN STAGE","FOOD COURT","GATE B"][i],INK,emphasis);
+          if (arrive>=1) label([point[0],point[1]+51/height],"RECEIVED",GREEN,emphasis);
         });
-        const returning = local > .7;
-        const travel = returning ? 1 - (local - .7) / .3 : local / .7;
-        dot(w * (.12 + .76 * clamp(travel)), h * .85 - 24, 5, returning ? ink : "#ff453a");
-        text(returning ? "ORGANIZER ACKNOWLEDGEMENT ←" : "PRIORITY PACKET →", w*.5, h*.89, returning ? ink : "#ff453a", 9, "center");
-        text("PIPELINE SCHEMATIC / NO LOCATION", w * .5, h * .92, "#8e8e93", 9, "center");
+      }
+
+      if (scene === 4) {
+        const at: Point = mobile ? [.42,.65] : [.34,.58];
+        const friend: Point = mobile ? [.79,.60+local*.17] : [.56,.38+local*.40];
+        const radius = unit * (mobile ? .22 : .21);
+        const [x,y] = px(at);
+        circle(at,radius+14,INK,.09*emphasis);
+        circle(at,radius, "#111814", .96*emphasis);
+        circle(at,radius,INK,.66*emphasis,true);
+        circle(at,radius*.76,INK,.26*emphasis,true);
+        for (let i=0;i<48;i++) {
+          const direction = i/48*Math.PI*2;
+          const inner = radius - (i%12===0?15:i%4===0?10:5);
+          const tick = (r: number): Point => [(x+Math.cos(direction)*r)/width,(y+Math.sin(direction)*r)/height];
+          line(tick(inner),tick(radius-2),INK,(i % 4 === 0 ? .85 : .40)*emphasis);
+        }
+        const cardinal: [number,number,string][] = [[0,-1,"N"],[1,0,"E"],[0,1,"S"],[-1,0,"W"]];
+        cardinal.forEach(([dx,dy,name])=>label([(x+dx*radius*.62)/width,(y+dy*radius*.62+5)/height],name,INK,emphasis));
+        ctx.setLineDash([5,8]);
+        line(at,friend,GREEN,.60*emphasis,2);
+        ctx.setLineDash([]);
+        arrow(at,friend,radius*.63,GREEN,emphasis);
+        circle(at,5,INK,emphasis);
+        node(friend,GREEN,emphasis,true);
+        label([friend[0],friend[1]-27/height],"FRIEND",GREEN,emphasis);
+      }
+
+      if (scene === 5) {
+        const people: Point[] = mobile ? [[.15,.66],[.82,.64],[.51,.85]] : [[.51,.48],[.87,.36],[.81,.79]];
+        const midpoint: Point = [people.reduce((sum,point)=>sum+point[0],0)/3,people.reduce((sum,point)=>sum+point[1],0)/3];
+        const suggested: Point = mobile ? [.35,.58] : [.70,.77];
+        const density = ease((local-.08)/.25) * emphasis;
+        const decision = ease((local-.34)/.32);
+        const guide = ease((local-.57)/.30);
+        const [x,y] = px(midpoint);
+        const heat = ctx.createRadialGradient(x,y,0,x,y,unit*.18);
+        heat.addColorStop(0,"#ed9551a0");
+        heat.addColorStop(.50,"#df773c57");
+        heat.addColorStop(1,"#df773c00");
+        ctx.globalAlpha = density;
+        ctx.fillStyle = heat;
+        ctx.fillRect(x-unit*.18,y-unit*.18,unit*.36,unit*.36);
+        const target = move(midpoint,suggested,decision);
+        people.forEach((at,i)=>{
+          ctx.setLineDash([4,7]);
+          line(at,target,INK,.62*emphasis,1.7);
+          ctx.setLineDash([]);
+          node(at,INK,emphasis);
+          label([at[0],at[1]+27/height],`FRIEND ${i+1}`,INK,emphasis);
+          if (guide>0) arrow(move(at,target,guide*.5),target,16,GREEN,guide*emphasis);
+        });
+        circle(midpoint,18,"#ffc18d",density,true);
+        label([midpoint[0],midpoint[1]+37/height],"CROWDED MIDPOINT","#ffc18d",density);
+        node(target,GREEN,emphasis,true);
+        if (decision>.35) label([target[0],target[1]-30/height],"MEET HERE",GREEN,decision*emphasis);
+      }
+
+      if (scene === 6) {
+        const labels = compact ? ["PHONE","RELAYS","GATEWAY","ORGANIZER"] : ["PARTICIPANT","RELAY PHONES","GATEWAY","ORGANIZER DASHBOARD"];
+        const y = mobile ? .85 : .83;
+        const path: Point[] = labels.map((_,i)=>[.12+i*.25,y]);
+        for(let i=0;i<path.length-1;i++) line(path[i],path[i+1],RED,.68*emphasis,2.4);
+        path.forEach((point,i)=>{
+          node(point,i === 0 ? RED : INK,emphasis,true);
+          label([point[0],point[1]+34/height],labels[i],INK,emphasis);
+        });
+        const returning = local>.61;
+        const at = packet(returning?[...path].reverse():path,returning?(local-.61)/.39:local/.61,returning?INK:RED,emphasis);
+        label([Math.max(.17,Math.min(.83,at[0])),at[1]-29/height],returning?"ACKNOWLEDGEMENT":"PRIORITY SOS",returning?INK:RED,emphasis);
       }
       ctx.globalAlpha = 1;
-    }
-    const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); };
-    const observer = new ResizeObserver(schedule); observer.observe(el);
-    addEventListener("scroll", schedule, { passive: true });
+    };
+
+    redraw.current = draw;
     draw();
-    return () => { cancelAnimationFrame(raf); observer.disconnect(); removeEventListener("scroll", schedule); };
-  }, [progress, reduced]);
-  return <canvas ref={canvas} aria-hidden="true" />;
+  }, [position, reduced]);
+
+  return <canvas ref={ref} aria-hidden="true" />;
 }
