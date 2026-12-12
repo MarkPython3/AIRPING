@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: a sandbox chat for tuning the send animation without sending anything. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="com.airping.app.ui.MeshDemoActivity"
+            android:exported="true"
+            android:theme="@style/Theme.AirPing" />
+    </application>
+</manifest>

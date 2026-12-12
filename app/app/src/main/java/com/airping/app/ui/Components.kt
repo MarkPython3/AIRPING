@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -379,11 +380,11 @@ internal fun ArrowUp(modifier: Modifier = Modifier, color: Color) {
 
 /** A person's initial in a hairline ring. Quiet, and never a random colour. */
 @Composable
-internal fun Monogram(name: String, live: Boolean = false, size: Dp = 44.dp) {
+internal fun Monogram(name: String, live: Boolean = false, size: Dp = 44.dp, ring: Color = Color.Unspecified) {
     val air = Air.colors
     Box(Modifier.size(size)) {
         Box(
-            Modifier.size(size).border(1.dp, air.hairline, CircleShape),
+            Modifier.size(size).border(1.dp, if (ring.isSpecified) ring else air.hairline, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(

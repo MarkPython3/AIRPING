@@ -1,6 +1,5 @@
 package com.airping.app.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -16,8 +15,9 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 
+// Dark only for now (Hackstage demo). To follow the system again: dark = isSystemInDarkTheme().
 @Composable
-fun AirPingTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun AirPingTheme(dark: Boolean = true, content: @Composable () -> Unit) {
     val air = if (dark) DarkAir else LightAir
     // Material is mapped onto the same few values so stock pieces (dialogs, selection
     // handles) can't leak a tint the design doesn't own.

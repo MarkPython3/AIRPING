@@ -10,6 +10,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import kotlinx.coroutines.launch
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,6 +41,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,7 +52,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -221,8 +229,19 @@ internal fun ChatContent(
     var busy by remember(key) { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val air = Air.colors
+    var sent by remember(key) { mutableIntStateOf(0) }
+    // Messages you send in this session rise out of the composer; history just sits there.
+    val openedAt = remember(key) { System.currentTimeMillis() }
+    val risen = remember(key) { mutableSetOf<String>() }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val mesh = rememberMeshState()
+    val anchors = mesh.anchors
+    MeshDriver(mesh, sent)
 
-    Column(Modifier.fillMaxSize().background(air.paper)) {
+    Box(Modifier.fillMaxSize().background(air.paper).onGloballyPositioned { anchors.field = it }) {
+    MeshField(mesh, Modifier.matchParentSize())
+    Column(Modifier.fillMaxSize()) {
         // Header
         Row(
             Modifier.fillMaxWidth().hairlineBottom().padding(start = 4.dp, end = Gutter, top = 6.dp, bottom = 10.dp),
@@ -236,7 +255,17 @@ internal fun ChatContent(
                 contentAlignment = Alignment.Center
             ) { Chevron(Modifier.size(22.dp)) }
             Spacer(Modifier.width(4.dp))
-            Monogram(name, live = connected, size = 36.dp)
+            // The avatar's ring catches the packet: a green flash that settles back to hairline.
+            val catch = remember { androidx.compose.animation.core.Animatable(0f) }
+            LaunchedEffect(mesh.landed) {
+                if (mesh.landed > 0) {
+                    catch.snapTo(1f)
+                    catch.animateTo(0f, androidx.compose.animation.core.tween(700))
+                }
+            }
+            Box(Modifier.onGloballyPositioned { anchors.to = it }) {
+                Monogram(name, live = connected, size = 36.dp, ring = lerp(air.hairline, air.signal, catch.value))
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -271,6 +300,7 @@ internal fun ChatContent(
             }
             LazyColumn(
                 Modifier.fillMaxSize(),
+                state = listState,
                 reverseLayout = true,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
             ) {
@@ -279,13 +309,35 @@ internal fun ChatContent(
                     // reverseLayout: index - 1 is the message shown *below* this one.
                     val below = history.getOrNull(index - 1)
                     val above = history.getOrNull(index + 1)
+                    val id = "${message.outgoing}-${message.id}"
+                    val fresh = message.outgoing && message.timestamp >= openedAt && id !in risen
+                    val rise = remember { Animatable(if (fresh) 0f else 1f) }
+                    LaunchedEffect(Unit) {
+                        if (rise.value < 1f) {
+                            risen += id
+                            rise.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 420f))
+                        }
+                    }
                     MessageBubble(
                         message,
                         joinsAbove = above?.outgoing == message.outgoing,
                         joinsBelow = below?.outgoing == message.outgoing,
                         showMeta = below == null || below.outgoing != message.outgoing ||
                             below.status != message.status || below.timestamp - message.timestamp > 5 * 60_000,
-                        modifier = Modifier.animateItem()
+                        modifier = Modifier
+                            .animateItem(
+                                fadeInSpec = null,
+                                placementSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
+                            )
+                            .graphicsLayer {
+                                val p = rise.value
+                                translationY = (1f - p) * 64.dp.toPx()
+                                alpha = (p * 2.5f).coerceAtMost(1f)
+                                val s = 0.92f + 0.08f * p
+                                scaleX = s
+                                scaleY = s
+                                transformOrigin = TransformOrigin(1f, 1f)
+                            }
                     )
                 }
                 if (canLoadMore) {
@@ -333,10 +385,13 @@ internal fun ChatContent(
                         }
                     }
                 )
-                SendButton(enabled = canSend) {
+                SendButton(enabled = canSend, Modifier.onGloballyPositioned { anchors.from = it }) {
                     busy = !send(draft)
                     if (!busy) {
                         draft = ""
+                        sent++
+                        // If you had scrolled up into history, come back down to what you just sent.
+                        if (listState.firstVisibleItemIndex > 0) scope.launch { listState.animateScrollToItem(0) }
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
                 }
@@ -347,10 +402,12 @@ internal fun ChatContent(
             }
         }
     }
+    MeshPackets(mesh, Modifier.matchParentSize())
+    }
 }
 
 @Composable
-private fun SendButton(enabled: Boolean, onClick: () -> Unit) {
+private fun SendButton(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val air = Air.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -362,7 +419,7 @@ private fun SendButton(enabled: Boolean, onClick: () -> Unit) {
     val bg by animateColorAsState(if (enabled) air.ink else air.fill, label = "send-bg")
     val fg by animateColorAsState(if (enabled) air.paper else air.faint, label = "send-fg")
     Box(
-        Modifier
+        modifier
             .size(44.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .background(bg, CircleShape)
