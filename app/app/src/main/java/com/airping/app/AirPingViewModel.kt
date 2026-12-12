@@ -32,6 +32,7 @@ import com.airping.app.sos.SosService
 import com.airping.app.sos.SosDemo
 import com.airping.app.data.UserIdentity
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -127,7 +128,14 @@ class AirPingViewModel(app: Application) : AndroidViewModel(app) {
             // Bluetooth broadcasts can originate from a privileged subsystem with a different UID.
             ContextCompat.RECEIVER_EXPORTED
         )
-        viewModelScope.launch { saveProfile { identities.initialize() } }
+        viewModelScope.launch {
+            saveProfile { identities.initialize() }
+            // Demo: phones set up as "admin123" become "Festival HQ" (same organizer).
+            val me = identities.identity.first()
+            if (me != null && SosDemo.isAdmin(me.username) && me.username != SosDemo.ADMIN_NAME) {
+                saveProfile { identities.setUsername(SosDemo.ADMIN_NAME) }
+            }
+        }
         runDemoSos()
         viewModelScope.launch {
             combine(identity, foreground, permissionState) { me, visible, grants ->
