@@ -12,7 +12,7 @@ const [gateway, token] = Object.entries(JSON.parse(process.env.AIRPING_GATEWAY_T
 const now = Date.now();
 const body = JSON.stringify({
   id: randomUUID(), participantId: randomUUID(), displayName: process.argv[3] ?? "Rehearsal (no phone)",
-  category: "MEDICAL", version: 1, createdAt: now, expiresAt: now + 600_000, gatewayReceivedAt: now,
+  category: "UNSPECIFIED", version: 1, createdAt: now, expiresAt: now + 600_000, gatewayReceivedAt: now,
   proof: randomBytes(32).toString("hex"),
 });
 

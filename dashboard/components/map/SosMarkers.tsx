@@ -23,12 +23,22 @@ interface Props {
   selectedId: string | null;
   onSelect: (id: string) => void;
   plan?: ResponsePlan; // for the selected alert
+  showRequest: number; // goes up each time Show is pressed
 }
 
-export default function SosMarkers({ incidents, spots, selectedId, onSelect, plan }: Props) {
+export default function SosMarkers({ incidents, spots, selectedId, onSelect, plan, showRequest }: Props) {
   const map = useMap();
   const spot = selectedId ? spots[selectedId] : undefined;
   const focused = useRef<string | null>(null);
+  const shown = useRef(showRequest);
+
+  // Show: close up on the person who sent the alert.
+  useEffect(() => {
+    if (shown.current === showRequest || !selectedId || !spot) return;
+    shown.current = showRequest;
+    focused.current = selectedId;
+    map.flyTo(toLatLng(spot.x, spot.y), map.getBoundsZoom(SITE_BOUNDS) + 1.85, { animate: !calm(), duration: 0.8 });
+  }, [map, selectedId, spot, showRequest]);
 
   // Fly to an alert when it is selected (new alerts are selected automatically), framing the
   // alert and the medics' way from First Aid; back to the whole site when it is closed.

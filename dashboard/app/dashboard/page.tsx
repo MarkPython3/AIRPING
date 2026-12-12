@@ -42,6 +42,8 @@ export default function DashboardPage() {
   const [showPeople, setShowPeople] = useState(true);
   const [selectedId, setSelectedId] = useState<ZoneId | null>(null);
   const [selectedSosId, setSelectedSosId] = useState<string | null>(null);
+  // Counts presses of the banner's Show button, so each press moves the map even if the alert is already open.
+  const [showRequest, setShowRequest] = useState(0);
   const snapshot = sim.snapshot;
   const squares = snapshot?.squares ?? EMPTY;
   const readings = useMemo(() => rankZones(squares, threshold), [squares, threshold]);
@@ -61,6 +63,11 @@ export default function DashboardPage() {
     return result;
   }, [openIds, spots, squares]);
   const planFor = useCallback((id: string) => plans[id], [plans]);
+
+  const showAlert = useCallback((id: string) => {
+    setSelectedSosId(id);
+    setShowRequest((n) => n + 1);
+  }, []);
 
   // A new alert is opened straight away, so the map flies to it.
   useEffect(() => {
@@ -114,7 +121,7 @@ export default function DashboardPage() {
       <AlertBanner
         incidents={open.filter((item) => item.status === "BACKEND_RECEIVED")}
         spots={spots}
-        onShow={setSelectedSosId}
+        onShow={showAlert}
         planFor={planFor}
       />
       <main className="grid min-h-0 flex-1 lg:grid-cols-[18rem_minmax(0,1fr)_19rem] lg:grid-rows-[minmax(0,1fr)]">
@@ -145,6 +152,7 @@ export default function DashboardPage() {
                   selectedId={selectedSosId}
                   onSelect={setSelectedSosId}
                   plan={selectedSosId ? plans[selectedSosId] : undefined}
+                  showRequest={showRequest}
                 />
               }
             />
