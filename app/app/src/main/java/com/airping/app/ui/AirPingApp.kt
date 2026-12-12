@@ -96,6 +96,8 @@ fun AirPingApp(
     val hasName = me?.username?.isNotEmpty() == true
     val activeChat = chatId
     val livePeers = network.links.count { it.phase == LinkPhase.CONNECTED }
+    val sosIncidents by model.sosIncidents.collectAsState()
+    val sosLive = sosIncidents.firstOrNull()?.state?.terminal == false
 
     val openSos = { chatId = null; section = Section.SOS }
     BackHandler(enabled = activeChat != null || section == Section.SOS) {
@@ -133,17 +135,11 @@ fun AirPingApp(
                 label = "chat"
             ) { chat ->
                 if (chat != null) {
-                    Column(Modifier.fillMaxSize()) {
-                        QuietButton("Emergency SOS", openSos,
-                            Modifier.align(Alignment.End).padding(horizontal = Gutter), color = Air.colors.danger)
-                        Box(Modifier.weight(1f)) {
-                            ChatScreen(
-                                model, chat, chatName,
-                                network.links.any { it.peerId == chat && it.phase == LinkPhase.CONNECTED },
-                                onBack = { chatId = null }
-                            )
-                        }
-                    }
+                    ChatScreen(
+                        model, chat, chatName,
+                        network.links.any { it.peerId == chat && it.phase == LinkPhase.CONNECTED },
+                        onBack = { chatId = null }
+                    )
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         Crossfade(section, Modifier.weight(1f), animationSpec = tween(180), label = "section") { current ->
@@ -161,7 +157,7 @@ fun AirPingApp(
                                 )
                             }
                         }
-                        TabBar(section, livePeers) { section = it }
+                        TabBar(section, livePeers, sosLive) { section = it }
                     }
                 }
             }
@@ -215,24 +211,24 @@ fun AirPingApp(
 }
 
 /**
- * Named destinations keep SOS directly accessible. The current one is ink,
- * the rest recede. A green point on Nearby says a verified peer is connected right now.
+ * Words, not icons. SOS is one tab away from anywhere and looks like its neighbours: an
+ * emergency control that shouts all day stops being heard. The current tab is ink, the rest
+ * recede. A green point means live: a verified peer on Nearby, an SOS in flight on SOS.
  */
 @Composable
-internal fun TabBar(selected: Section, livePeers: Int, onSelect: (Section) -> Unit) {
+internal fun TabBar(selected: Section, livePeers: Int, sosLive: Boolean = false, onSelect: (Section) -> Unit) {
     Row(
         Modifier.fillMaxWidth().hairlineTop().padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         Section.entries.forEach { section ->
             val on = section == selected
-            val color by animateColorAsState(if (section == Section.SOS) Air.colors.danger else if (on) Air.colors.ink else Air.colors.mute, label = "tab")
+            val color by animateColorAsState(if (on) Air.colors.ink else Air.colors.faint, label = "tab")
             Column(
                 Modifier
                     .weight(1f)
                     .semantics { this.selected = on }
                     .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onSelect(section) }
-                    .background(if (section == Section.SOS) Air.colors.fill else Air.colors.paper)
                     .padding(top = 12.dp, bottom = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -240,11 +236,11 @@ internal fun TabBar(selected: Section, livePeers: Int, onSelect: (Section) -> Un
                 Text(
                     section.label,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (on || section == Section.SOS) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     color = color
                 )
                 Box(Modifier.height(4.dp), contentAlignment = Alignment.Center) {
-                    if (section == Section.NEARBY && livePeers > 0) SignalDot(size = 4.dp)
+                    if ((section == Section.NEARBY && livePeers > 0) || (section == Section.SOS && sosLive)) SignalDot(size = 4.dp)
                     else Spacer(Modifier.size(4.dp))
                 }
             }

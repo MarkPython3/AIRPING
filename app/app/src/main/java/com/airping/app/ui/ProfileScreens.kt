@@ -2,6 +2,9 @@ package com.airping.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,8 +47,7 @@ internal fun ProfileSetup(save: (String) -> Unit, storageError: String?, openSos
             style = MaterialTheme.typography.bodyLarge,
             color = Air.colors.mute
         )
-        QuietButton("Emergency SOS", openSos, Modifier.padding(top = 24.dp), color = Air.colors.danger)
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(96.dp))
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             UsernameEditor(
                 initial = "",
@@ -55,6 +57,13 @@ internal fun ProfileSetup(save: (String) -> Unit, storageError: String?, openSos
                 wide = true
             )
             storageError?.let { ErrorText(it) }
+        }
+        Spacer(Modifier.height(32.dp))
+        // Needs no profile: someone in trouble shouldn't have to sign up first.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Need help now?", style = MaterialTheme.typography.bodySmall, color = Air.colors.mute)
+            Spacer(Modifier.width(8.dp))
+            QuietButton("Emergency SOS", openSos)
         }
     }
 }
@@ -88,8 +97,8 @@ internal fun SettingsScreen(
         permissions.forEach { Stat(it.label, if (it.granted) "Allowed" else "Missing", live = it.granted, warn = !it.granted) }
         QuietButton("Open Android settings", openSettings, Modifier.padding(top = 8.dp))
 
-        GroupTitle("Emergency SOS")
-        QuietButton("Open SOS and gateway settings", openSos, color = Air.colors.danger)
+        GroupTitle("Emergency")
+        QuietButton("Open SOS and gateway settings", openSos)
 
         GroupTitle("Privacy")
         Text(

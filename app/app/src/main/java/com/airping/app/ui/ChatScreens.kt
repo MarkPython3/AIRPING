@@ -10,10 +10,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -234,7 +232,20 @@ internal fun ChatContent(
     val openedAt = remember(key) { System.currentTimeMillis() }
     val risen = remember(key) { mutableSetOf<String>() }
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
+    // Follow the newest message. It reaches the list a beat after Send (the database writes
+    // first), and a lazy list holds on to the item you were looking at, so without this a new
+    // message lands just below the fold. Your own messages always bring you down; theirs only
+    // if you're already at the bottom, so reading history isn't interrupted.
+    val newest = history.firstOrNull()
+    val newestKey = newest?.let { "${it.outgoing}-${it.id}" }
+    var seenNewest by remember(key) { mutableStateOf<String?>(null) }
+    LaunchedEffect(newestKey) {
+        val before = seenNewest
+        seenNewest = newestKey
+        if (newest == null || before == null || before == newestKey) return@LaunchedEffect
+        val atBottom = listState.firstVisibleItemIndex <= 1
+        if (newest.outgoing || atBottom) listState.animateScrollToItem(0)
+    }
     val mesh = rememberMeshState()
     val anchors = mesh.anchors
     MeshDriver(mesh, sent)
@@ -310,7 +321,7 @@ internal fun ChatContent(
                     val below = history.getOrNull(index - 1)
                     val above = history.getOrNull(index + 1)
                     val id = "${message.outgoing}-${message.id}"
-                    val fresh = message.outgoing && message.timestamp >= openedAt && id !in risen
+                    val fresh = message.timestamp >= openedAt && id !in risen
                     val rise = remember { Animatable(if (fresh) 0f else 1f) }
                     LaunchedEffect(Unit) {
                         if (rise.value < 1f) {
@@ -336,7 +347,7 @@ internal fun ChatContent(
                                 val s = 0.92f + 0.08f * p
                                 scaleX = s
                                 scaleY = s
-                                transformOrigin = TransformOrigin(1f, 1f)
+                                transformOrigin = TransformOrigin(if (message.outgoing) 1f else 0f, 1f)
                             }
                     )
                 }
@@ -390,8 +401,6 @@ internal fun ChatContent(
                     if (!busy) {
                         draft = ""
                         sent++
-                        // If you had scrolled up into history, come back down to what you just sent.
-                        if (listState.firstVisibleItemIndex > 0) scope.launch { listState.animateScrollToItem(0) }
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
                 }
