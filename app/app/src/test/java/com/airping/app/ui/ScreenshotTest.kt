@@ -91,6 +91,13 @@ class ScreenshotTest {
         StoredMessage("p1", "1", true, "Got here! Gate B was so quick", now - 64 * min, ChatDelivery.FORWARDED.name)
     )
 
+    @Test fun sosDark() = shot("09-sos-dark", dark = true) {
+        val model = androidx.compose.runtime.remember {
+            com.airping.app.AirPingViewModel(org.robolectric.RuntimeEnvironment.getApplication())
+        }
+        Frame(Section.SOS, 0) { SosScreen(model, true, false, {}) }
+    }
+
     @Test fun onboarding() = shot("01-onboarding") { ProfileSetup({}, null, {}) }
 
     @Test fun nearby() = shot("02-nearby") {
