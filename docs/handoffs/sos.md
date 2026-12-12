@@ -1,7 +1,5 @@
 # SOS handoff
 
-For the unified application, see the [design and SOS integration handoff](design-sos.md).
-
 The SOS feature lets an offline Android participant request festival assistance through verified Nearby mesh links. A provisioned Android gateway forwards the request to the Next.js backend. The same gateway relays signed organizer decisions back to the original phone. Location is intentionally excluded. The app collects no coordinates for SOS, and the dashboard displays location as unavailable. The dashboard’s existing map and participant display are independent of SOS.
 
 ## Implementation and ownership
@@ -21,7 +19,7 @@ The organizer uses `GET /api/sos` and `GET /api/sos/{id}` for snapshots, `GET /a
 
 ## Build and demonstrate
 
-The [operations guide](../../app/docs/SOS.md) gives the build and APK commands, signer-compatible installation and isolated debug option, local provisioning, HTTPS startup, organizer sign-in and the recovery demonstration. From `app/`, build with `./gradlew :app:assembleDebug` using JDK 25 and the Android 37 SDK. The APK lands at `app/build/outputs/apk/debug/app-debug.apk` relative to the Android project directory. From `dashboard/`, use Node.js 24 and OpenSSL, run `npm install`, then run `node scripts/provision-sos.mjs GATEWAY_DEVICE_UUID` and `node scripts/run-sos-dev.mjs`.
+The [operations guide](../../app/docs/SOS.md) gives the build and APK commands, signer-compatible installation and isolated debug option, local provisioning, HTTPS startup and the recovery demonstration. From `app/`, build with `./gradlew :app:assembleDebug` using JDK 25 and the Android 37 SDK. The APK lands at `app/build/outputs/apk/debug/app-debug.apk` relative to the Android project directory. From `dashboard/`, use Node.js 24 and OpenSSL, run `npm install`, then run `node scripts/provision-sos.mjs GATEWAY_DEVICE_UUID` and `node scripts/run-sos-dev.mjs`.
 
 Open the local organizer dashboard at `https://localhost:3443/dashboard`. Use the generated organizer key and HTTPS certificate, then import the participant and gateway files into the corresponding Android apps. Use USB reverse or a reachable authenticated HTTPS endpoint for the gateway. Keep both apps open, compare the pairing codes and accept the link on both devices. Hold SOS on the offline participant, open the incident on the dashboard and acknowledge it. The participant should show organizer acknowledgement once the signed reply arrives. Keep generated credentials, signing keys and the SQLite database out of Git.
 

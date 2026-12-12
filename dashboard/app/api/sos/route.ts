@@ -1,10 +1,10 @@
-import { dashboardSnapshot, gatewaySnapshot, ingest, json, readJson, requireGateway, requireOrganizer, respond } from "@/lib/sos/server";
+import { dashboardSnapshot, gatewaySnapshot, ingest, json, readJson, requireGateway, requireLocal, respond } from "@/lib/sos/server";
 
 export const runtime = "nodejs";
 
 export function GET(req: Request) {
   return respond(() => {
-    requireOrganizer(req);
+    requireLocal(req);
     return json(dashboardSnapshot());
   });
 }

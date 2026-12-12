@@ -1,14 +1,17 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { describeEta, NEARBY_METERS, type ResponsePlan } from "@/lib/response";
 import { categoryLabels, statusLabels, type SosIncident } from "@/lib/sos/types";
+import type { AlertSpot } from "@/lib/useAlertSpots";
 
 const controls = {
-  ACKNOWLEDGE: "Confirmă primirea",
-  IN_PROGRESS: "Marchează intervenția în curs",
-  RESOLVED: "Marchează rezolvată",
-  CANCELLED: "Acceptă anularea",
-  DECLINE_CANCEL: "Respinge anularea",
+  ACKNOWLEDGE: "Acknowledge",
+  IN_PROGRESS: "Help is on the way",
+  RESOLVED: "Mark resolved",
+  CANCELLED: "Accept cancellation",
+  DECLINE_CANCEL: "Decline cancellation",
 } as const;
 
 interface Props {
@@ -16,9 +19,20 @@ interface Props {
   enabled: boolean;
   onAction: (item: SosIncident, action: string) => void;
   onClose: () => void;
+  spot?: AlertSpot;
+  plan?: ResponsePlan;
 }
 
-export default function SosDetail({ sos, enabled, onAction, onClose }: Props) {
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3 border-t border-line py-1.5">
+      <dt className="text-mute">{label}</dt>
+      <dd className="min-w-0 break-words text-right">{children}</dd>
+    </div>
+  );
+}
+
+export default function SosDetail({ sos, enabled, onAction, onClose, spot, plan }: Props) {
   const [time, setTime] = useState(() => Date.now());
   useEffect(() => {
     const tick = setInterval(() => setTime(Date.now()), 1000);
@@ -32,29 +46,61 @@ export default function SosDetail({ sos, enabled, onAction, onClose }: Props) {
   if (sos.cancellationRequested) actions.push("CANCELLED", "DECLINE_CANCEL");
 
   return (
-    <section aria-label="Detaliile cererii SOS" className="max-h-[45vh] space-y-3 overflow-y-auto p-4">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="min-w-0 break-words text-lg font-semibold">{sos.displayName}</h3>
-        <button type="button" onClick={onClose} className="rounded border border-white/25 px-2 py-1 text-sm">Închide</button>
-      </div>
-      <dl className="grid gap-1 text-sm text-white/80">
-        <div><dt className="inline font-medium">Identificator participant </dt><dd className="break-all">{sos.participantId}</dd></div>
-        <div><dt className="inline font-medium">Categorie </dt><dd className="inline">{categoryLabels[sos.category]}</dd></div>
-        <div><dt className="inline font-medium">Stare </dt><dd className="inline">{statusLabels[sos.status]}</dd></div>
-        <div><dt className="inline font-medium">Creată </dt><dd className="inline">{new Date(sos.createdAt).toLocaleString("ro-RO")}</dd></div>
-        <div><dt className="inline font-medium">Primită de server </dt><dd className="inline">{new Date(sos.receivedAt).toLocaleString("ro-RO")}</dd></div>
-        <div><dt className="inline font-medium">Timp scurs </dt><dd className="inline">{Math.floor(elapsed / 60)} min {elapsed % 60} s</dd></div>
-        {sos.battery !== undefined && (
-          <div><dt className="inline font-medium">Baterie raportată </dt><dd className="inline">{sos.battery}%</dd></div>
-        )}
-        <div><dt className="inline font-medium">Locație </dt><dd className="inline">{sos.location?.festivalZone ?? "Indisponibilă"}</dd></div>
-      </dl>
-      {actions.map((action) => (
-        <button type="button" key={action} disabled={!enabled} onClick={() => onAction(sos, action)}
-          className="w-full rounded border border-red-400/40 bg-red-950 px-3 py-2 text-sm hover:bg-red-900 disabled:opacity-50">
-          {controls[action]}
+    <section aria-label="SOS alert details" className="max-h-[50vh] overflow-y-auto px-4 pb-4">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="min-w-0 break-words text-[17px] font-semibold tracking-tight">{sos.displayName}</h3>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close details"
+          className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-mute"
+        >
+          <X className="h-5 w-5" aria-hidden />
         </button>
-      ))}
+      </div>
+      <p className="text-[15px] font-semibold">{spot?.label ?? "Locating…"}</p>
+      <p className="mb-2 text-[11px] text-mute">Simulated position: the phone sends no location</p>
+      <dl className="text-[13px]">
+        {plan && (
+          <>
+            <Row label="Medics from First Aid">
+              <span className="font-mono tabular-nums">{describeEta(plan)}</span>
+            </Row>
+            <Row label={`People within ${NEARBY_METERS} m`}>
+              <span className="font-mono tabular-nums">{Math.round(plan.nearby)}</span>
+            </Row>
+          </>
+        )}
+        <Row label="Status">{statusLabels[sos.status]}</Row>
+        <Row label="Category">{categoryLabels[sos.category]}</Row>
+        <Row label="Elapsed">
+          <span className="font-mono tabular-nums">
+            {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
+          </span>
+        </Row>
+        <Row label="Received">
+          <span className="font-mono tabular-nums">{new Date(sos.receivedAt).toLocaleTimeString("en-GB")}</span>
+        </Row>
+        {sos.battery !== undefined && <Row label="Phone battery">{sos.battery}%</Row>}
+        <Row label="Participant">
+          <span className="font-mono text-[11px]">{sos.participantId.slice(0, 8)}</span>
+        </Row>
+      </dl>
+      <div className="mt-3 grid gap-2">
+        {actions.map((action, i) => (
+          <button
+            type="button"
+            key={action}
+            disabled={!enabled}
+            onClick={() => onAction(sos, action)}
+            className={`press h-11 rounded-xl text-[15px] font-semibold disabled:opacity-40 ${
+              i === 0 ? "bg-danger text-white" : "bg-fill"
+            }`}
+          >
+            {controls[action]}
+          </button>
+        ))}
+      </div>
     </section>
   );
 }

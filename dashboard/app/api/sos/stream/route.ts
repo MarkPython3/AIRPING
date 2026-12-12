@@ -1,10 +1,10 @@
-import { ApiError, dashboardSnapshot, requireOrganizer, respond } from "@/lib/sos/server";
+import { ApiError, dashboardSnapshot, requireLocal, respond } from "@/lib/sos/server";
 
 let openStreams = 0;
 
 export function GET(req: Request) {
   return respond(() => {
-    requireOrganizer(req);
+    requireLocal(req);
     if (openStreams >= 32) throw new ApiError(429, "SOS stream limit reached");
     openStreams++;
     const encoder = new TextEncoder();
@@ -24,7 +24,7 @@ export function GET(req: Request) {
         function send() {
           if (closed || (controller.desiredSize ?? 0) <= 0) return;
           try {
-            requireOrganizer(req);
+            requireLocal(req);
             const current = JSON.stringify(dashboardSnapshot());
             if (current !== latest) {
               latest = current;
