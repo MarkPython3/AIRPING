@@ -1,0 +1,31 @@
+# Gradle and Android build outputs
+.gradle/
+.kotlin/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# Local SDK, IDE and OS files
+local.properties
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local credentials and signing
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+keystore.properties
+signing.properties
+google-services.json
+
+# Logcat captures from physical test phones
+device-logs/

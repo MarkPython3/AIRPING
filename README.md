@@ -1,6 +1,14 @@
 # AIRPING 🚨
 
-Dashboard pentru **Hackstage**: hartă live cu oameni (date fake) și cereri **SOS**.
+Proiect **Hackstage**: mesagerie offline pentru festivaluri + dashboard pentru organizatori.
+
+| Folder | Ce e |
+|---|---|
+| `app/` | Aplicația Android AirPing (Kotlin + Jetpack Compose): mesaje offline prin mesh Nearby Connections. |
+| `dashboard/` | Dashboard web pentru organizatori: hartă live cu oameni (date simulate) și cereri **SOS**. |
+
+## Dashboard
+
 Fără bază de date: totul e simulat în memorie.
 
 ## Rulare locală
