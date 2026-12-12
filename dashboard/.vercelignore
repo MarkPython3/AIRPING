@@ -1,0 +1,6 @@
+# Keep local state and secrets out of Vercel uploads
+.airping
+.env*
+demo.env
+node_modules
+.next

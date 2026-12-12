@@ -176,10 +176,10 @@ export default function Pitch({ downloadUrl }: { downloadUrl: string | null }) {
 
   return (
     <main className="pitch pitch-v2" data-reduced={reduced}>
-      <a className="pitch-skip" href="#connected">Skip to download and organizer access</a>
+      <a className="pitch-skip" href="#connected">Skip to download and dashboard</a>
       <header className="pitch-header">
         <a href="#signal" aria-label="AirPing home"><Brand /></a>
-        <span className="pitch-edition">Hackstage 2026 · Costinești</span>
+        <span className="pitch-edition">Festival Connectivity · NIBIRU 2027</span>
         <a className="pitch-header-link" href="#connected">Get connected <ArrowUpRight size={17} /></a>
       </header>
       <div className="pitch-track" ref={track} style={{ "--steps": STEP * lastChapter + 1 } as React.CSSProperties}>
@@ -218,9 +218,8 @@ export default function Pitch({ downloadUrl }: { downloadUrl: string | null }) {
                   {i === lastChapter && (
                     <div className="pitch-actions" inert={!reduced && reveal < .82}
                       style={reduced ? undefined : { opacity: ease((assembly - .52) / .48) }}>
-                      <a className="pitch-button pitch-button-primary" href={downloadUrl ?? "/download"}><Download size={18} />Download for Android</a>
-                      <a className="pitch-button" href="/organizer-login">Organizer Login<ArrowUpRight size={18} /></a>
-                      {!downloadUrl && <span className="pitch-availability">Public APK release pending</span>}
+                      <a className="pitch-button pitch-button-primary" href={downloadUrl ?? "/airping.apk"} download="AirPing.apk"><Download size={18} />Download the app (APK)</a>
+                      <a className="pitch-button" href="/dashboard">Open the dashboard<ArrowUpRight size={18} /></a>
                     </div>
                   )}
                 </section>
