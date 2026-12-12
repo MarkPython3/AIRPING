@@ -177,7 +177,11 @@ class NetworkController(
             problem("Local operation failed (${error.javaClass.simpleName})")
         } finally {
             mutableState.value = snapshot.copy(
-                nearby = candidates.visible(links.keys, hasOutgoingSlot()),
+                // A phone we're already linked to can also be discovered under another endpoint id;
+                // don't list it twice.
+                nearby = links.values.map { it.name }.toSet().let { linked ->
+                    candidates.visible(links.keys, hasOutgoingSlot()).filter { it.name !in linked }
+                },
                 links = links.values.toList(),
                 linkLimit = limits.total,
                 coolingCandidates = candidates.coolingCount(),
