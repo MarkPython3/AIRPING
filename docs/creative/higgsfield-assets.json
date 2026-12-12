@@ -1,0 +1,22 @@
+{
+  "brandLock": {
+    "paper": "#000000", "ink": "#F5F5F6", "signal": "#4FD787",
+    "identity": "Existing AirPing Android two-arc/one-dot mark, system typography, monochrome editorial surfaces. Never generate application interfaces or replace the official logo."
+  },
+  "model": "gpt_image_2_6",
+  "params": { "aspect_ratio": "16:9", "resolution": "2k", "quality": "high", "output_format": "webp", "batch_size": 1 },
+  "assets": [
+    {
+      "name": "festival",
+      "prompt": "Original cinematic festival crowd environment for AIRPING. Premium editorial photography from a high oblique aerial viewpoint, a sea of tiny festival-goer silhouettes concentrated in the right two thirds under a single soft white stage beam at night. Deep ink black #000000 dominates; silver-white highlights #F5F5F6 and a few very subtle muted signal-green #4FD787 wristband glints. The LEFT 40 percent must be clean nearly pure black negative space for real HTML headlines. Quiet, tactile, high dynamic range, fine analog grain, restrained and human, no cyberpunk. Legible human crowd scale, no identifiable faces. Subtle perspective converges toward a distant stage at upper right. No text, no typography, no logo, no screens, no application UI, no illustrations of networking. A single still image, not a collage. The code will transform the human crowd into a mesh visualization."
+    },
+    {
+      "name": "studio",
+      "prompt": "An empty premium studio LIGHTING ENVIRONMENT for compositing an actual Android product screenshot later. No phone or product in this image. Ink black #000000 seamless stage, on the right half a restrained vertical silver-white #F5F5F6 rim of light reflected on a curved matte graphite surface, faint signal-green #4FD787 reflection along its lower edge. An abstract architectural sweep, cinematic precision, tactile machined-black material, almost monochrome. Left 45 percent entirely clean black for HTML copy. The center-right must have an unobstructed black vertical area where a real phone interface will be placed by code. Refined and minimal product-launch art direction, low visual noise, no gradients of multiple colors, no glow blobs, no floating particles, no text, no logos, no screens, no phone, no fake UI, no frames or borders. One coherent still composition."
+    },
+    {
+      "name": "terrain",
+      "prompt": "An original abstract spatial surface for AIRPING compass and intelligent meeting-point CONCEPT animations, not an actual map. A nearly top-down precision relief model formed from fine monochrome contour lines embossed in matte black paper, concentrated in the right two thirds, quiet circular low-relief gathering areas and clear paths between them. Ink black #000000, silver-grey and off-white #F5F5F6, one extremely restrained signal-green #4FD787 material accent. Left 40 percent clean almost pure black negative space for real HTML headlines. Sophisticated scientific editorial design, tactile paper, soft raking studio light, geometrically plausible, calm and precise. No labels, no text, no numbers, no pins, no arrows, no compass, no heatmap, no network links, no application interface, no logo. The code supplies all semantic overlays and motion. A single continuous still composition, no panels or collage."
+    }
+  ]
+}

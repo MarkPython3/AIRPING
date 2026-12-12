@@ -1,7 +1,11 @@
-// 👤 PERSOANA 3 — aici va veni HERO PAGE-ul (mai târziu).
-// Deocamdată trimite direct la dashboard.
-import { redirect } from "next/navigation";
+import Pitch from "@/components/pitch/Pitch";
+import { androidDownloadUrl } from "@/lib/download";
+
+export const metadata = {
+  title: "AIRPING — The crowd becomes the network",
+  description: "No signal. Still connected. Discover AIRPING’s offline festival network, Android messaging and organizer console.",
+};
 
 export default function Home() {
-  redirect("/dashboard");
+  return <Pitch downloadUrl={androidDownloadUrl()} />;
 }
