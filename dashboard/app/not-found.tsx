@@ -10,6 +10,8 @@ export const metadata: Metadata = { title: { absolute: "Page not found · AirPin
 export default function NotFound() {
   return (
     <main className={`pitch pitch-access ${sans.variable} ${mono.variable}`}>
+      <div className="pitch-access-film" aria-hidden="true"
+        style={{ backgroundImage: "url(/pitch/v3/crowd-mesh-loop-poster.webp)" }} />
       <Link href="/" aria-label="AirPing home"><Brand /></Link>
       <div className="pitch-access-content">
         <span className="pitch-eyebrow">404 · NOT FOUND</span>

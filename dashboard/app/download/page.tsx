@@ -11,6 +11,14 @@ export default function Download() {
   const url = androidDownloadUrl() ?? "/airping.apk";
   return (
     <main className={`pitch pitch-access ${sans.variable} ${mono.variable}`}>
+      {/* The raised phone from the SOS scene, playing quietly behind the steps. */}
+      <div className="pitch-access-film" aria-hidden="true"
+        style={{ backgroundImage: "url(/pitch/v3/sos-hand-loop-poster.webp)" }}>
+        <video autoPlay muted loop playsInline preload="metadata" poster="/pitch/v3/sos-hand-loop-poster.webp"
+          disablePictureInPicture disableRemotePlayback tabIndex={-1}>
+          <source src="/pitch/v3/sos-hand-loop.mp4" type="video/mp4" />
+        </video>
+      </div>
       <Link href="/" aria-label="AirPing home"><Brand /></Link>
       <div className="pitch-access-content">
         <span className="pitch-eyebrow">AIRPING / ANDROID</span>

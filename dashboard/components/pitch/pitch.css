@@ -118,6 +118,14 @@
 .pitch-photo-help::after {
   background: linear-gradient(90deg, #000 0%, rgb(0 0 0 / .9) 40%, rgb(0 0 0 / .4) 56%, rgb(0 0 0 / .15) 100%), linear-gradient(0deg, rgb(0 0 0 / .65), transparent 32%);
 }
+/* Centered copy over the closing ideas: a dark core under the words, film around the edges. */
+.pitch-photo-next img, .pitch-photo-next video { object-position: 75% 50%; }
+.pitch-photo-why img, .pitch-photo-why video { object-position: 50% 60%; }
+.pitch-photo-next::after, .pitch-photo-why::after {
+  background:
+    radial-gradient(ellipse 52% 46% at 50% 36%, rgb(0 0 0 / .9), rgb(0 0 0 / .62) 62%, rgb(0 0 0 / .25)),
+    linear-gradient(180deg, #000 0%, transparent 24%, transparent 68%, #000 100%);
+}
 .pitch-photo-organizers img, .pitch-photo-organizers video { object-position: 50% 40%; }
 .pitch-photo-organizers::after {
   background: linear-gradient(180deg, #000 0%, rgb(0 0 0 / .82) 25%, rgb(0 0 0 / .35) 55%, rgb(0 0 0 / .6) 100%);
@@ -465,7 +473,7 @@
   .pitch-copy[data-id="sos"] .pitch-try-link { display: none; }
   .pitch-nav-cta { height: 32px !important; padding: 0 14px !important; font-size: 13px !important; }
   .pitch-film-frame { left: 43%; }
-  .pitch-photo::after, .pitch-photo-sos::after, .pitch-photo-messages::after, .pitch-photo-organizers::after, .pitch-photo-help::after, .pitch-photo-film::after {
+  .pitch-photo::after, .pitch-photo-sos::after, .pitch-photo-messages::after, .pitch-photo-organizers::after, .pitch-photo-help::after, .pitch-photo-next::after, .pitch-photo-why::after, .pitch-photo-film::after {
     background: linear-gradient(180deg, #000 0%, rgb(0 0 0 / .9) 26%, rgb(0 0 0 / .5) 52%, rgb(0 0 0 / .45) 80%, rgb(0 0 0 / .85) 100%);
   }
   .pitch-photo-film[data-scene="connected"]::after {
@@ -654,7 +662,18 @@
 .pitch-paused button:focus-visible, .pitch-pause:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
 
 /* ── /download page (shares the pitch tokens) ────────────────────────────────────────── */
-.pitch-access { min-height: 100svh; padding: 50px 7vw; display: flex; flex-direction: column; }
+.pitch-access { position: relative; isolation: isolate; min-height: 100svh; padding: 50px 7vw; display: flex; flex-direction: column; }
+/* Night footage behind the access pages: the glow sits right, the copy stays on black. */
+.pitch-access-film {
+  position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  background: #000 center / cover no-repeat; opacity: .62;
+}
+.pitch-access-film video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pitch-access-film::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, #000 0%, rgb(0 0 0 / .93) 36%, rgb(0 0 0 / .45) 62%, rgb(0 0 0 / .15) 100%);
+}
+@media (prefers-reduced-motion: reduce) { .pitch-access-film video { display: none; } }
 .pitch-access-content { margin: auto 0; padding: 80px 0; max-width: 760px; }
 .pitch-access .pitch-eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .14em; color: #a1a1a6; }
 .pitch-access h1 { font-size: clamp(40px, 6vw, 80px); font-weight: 600; letter-spacing: -.045em; line-height: 1.02; margin: 25px 0; }
@@ -679,6 +698,8 @@
 .pitch-access-links a:hover { color: var(--signal); }
 @media (max-width: 649px) {
   .pitch-access { padding: 28px 22px; }
+  .pitch-access-film { opacity: .4; }
+  .pitch-access-film::after { background: linear-gradient(180deg, rgb(0 0 0 / .75), rgb(0 0 0 / .9) 45%, #000); }
   .pitch-access-content { padding: 48px 0; }
   .pitch-access p { font-size: 16px; }
   .pitch-access-actions .pitch-cta { width: 100%; }

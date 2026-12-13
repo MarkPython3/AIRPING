@@ -72,6 +72,9 @@ const PHOTOS: Photo[] = [
   { id: "organizers", src: `${photo}/hq-tent.webp`, loop: `${photo}/hq-tent-loop.mp4`, max: .75 },
   { id: "help", src: `${photo}/medics.webp`, loop: `${photo}/medics-loop.mp4`,
     portrait: `${photo}/medics-portrait.webp`, portraitLoop: `${photo}/medics-portrait-loop.mp4`, max: .8, flip: true },
+  // The two closing ideas get quieter film, so the routing animation stays the subject.
+  { id: "next", src: `${photo}/find.webp`, loop: `${photo}/find-loop.mp4`, portrait: `${photo}/find-portrait.webp`, max: .7 },
+  { id: "why", src: `${photo}/why.webp`, loop: `${photo}/why-loop.mp4`, portrait: `${photo}/why-portrait.webp`, max: .75 },
   { id: "connected", src: `${photo}/crowd-mesh-loop-poster.webp`, loop: `${photo}/crowd-mesh-loop.mp4`,
     portrait: `${photo}/crowd-mesh-portrait.webp`, max: .9 },
 ];
@@ -465,7 +468,8 @@ export default function Pitch({ downloadUrl, apkSize = "15 MB" }: { downloadUrl:
   };
 
   const terrainDistance = Math.min(Math.abs(position - NEXT), Math.abs(position - WHY));
-  const terrain = reduced ? 0 : Math.max(0, 1 - terrainDistance * 1.4) * .3;
+  // Kept faint: the film of the closing scenes shows through it.
+  const terrain = reduced ? 0 : Math.max(0, 1 - terrainDistance * 1.4) * .13;
   // Fetched once the juror is a scene and a half away, then kept.
   if (!reduced && terrainDistance < 1.6) terrainPrimed.current = true;
 
