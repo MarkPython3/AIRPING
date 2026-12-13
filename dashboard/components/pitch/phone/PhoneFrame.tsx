@@ -42,7 +42,7 @@ function StatusBar({ clock }: { clock: string }) {
   );
 }
 
-const TABS = ["Nearby", "Chats", "Network", "SOS", "Settings"] as const;
+const TABS = ["Nearby", "Chats", "SOS", "Settings"] as const;
 
 /** Words, not icons, exactly as AirPingApp.kt draws them. A green point means live. */
 export function TabBar({ selected, live = [] }: { selected: (typeof TABS)[number]; live?: string[] }) {

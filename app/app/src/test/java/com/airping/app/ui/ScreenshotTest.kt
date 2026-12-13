@@ -23,7 +23,6 @@ import com.airping.app.network.NetworkEvent
 import com.airping.app.network.NetworkState
 import com.airping.app.network.PeerLink
 import com.airping.app.network.PermissionStatus
-import com.airping.app.network.RadioEnvironment
 import com.airping.app.network.RadioStatus
 import com.airping.app.ui.theme.Air
 import com.airping.app.ui.theme.AirPingTheme
@@ -163,11 +162,6 @@ class ScreenshotTest {
         )
     }
 
-    @Test fun network() = shot("06-network") {
-        Frame(Section.DIAGNOSTICS, 1) {
-            DiagnosticsScreen(me, network, permissions, RadioEnvironment(true, true, false, true))
-        }
-    }
 
     @Test fun settings() = shot("07-settings") {
         Frame(Section.SETTINGS, 1) { SettingsScreen(me, permissions, null, {}, {}, {}) }

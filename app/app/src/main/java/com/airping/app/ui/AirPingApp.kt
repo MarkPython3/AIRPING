@@ -56,7 +56,7 @@ import com.airping.app.ui.theme.Air
 import com.airping.app.ui.theme.Mono
 
 internal enum class Section(val label: String) {
-    NEARBY("Nearby"), CHATS("Chats"), DIAGNOSTICS("Network"), SOS("SOS"), SETTINGS("Settings")
+    NEARBY("Nearby"), CHATS("Chats"), SOS("SOS"), SETTINGS("Settings")
 }
 
 @Composable
@@ -69,7 +69,6 @@ fun AirPingApp(
     val profile by model.identity.collectAsState()
     val network by model.network.state.collectAsState()
     val permissions by model.permissions.collectAsState()
-    val radios by model.radios.collectAsState()
     val storageError by model.storageError.collectAsState()
     var section by rememberSaveable { mutableStateOf(Section.NEARBY) }
     var chatId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -155,7 +154,6 @@ fun AirPingApp(
                                     model.network::request, model.network::requestNext, model.network::disconnect, openChat
                                 )
                                 Section.CHATS -> ConversationsScreen(model, openChat) { section = Section.NEARBY }
-                                Section.DIAGNOSTICS -> DiagnosticsScreen(me, network, permissions, radios, model.relaying.collectAsState().value)
                                 Section.SOS -> SosScreen(model, hasName, missing.isNotEmpty(),
                                     openNearby = { section = Section.NEARBY })
                                 Section.SETTINGS -> SettingsScreen(
