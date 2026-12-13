@@ -461,7 +461,14 @@ button.try-coach:focus-visible { outline: 2px solid var(--signal); outline-offse
 }
 
 /* ── Outro and page footer ───────────────────────────────────────────────────────────── */
-.try-outro { max-width: 760px; margin: clamp(88px, 14vh, 150px) auto 0; text-align: center; }
+.try-outro { position: relative; isolation: isolate; max-width: 760px; margin: clamp(88px, 14vh, 150px) auto 0; padding: clamp(40px, 7vh, 72px) 0; text-align: center; }
+/* The field of phones from Why it scales, faint and feathered on every side, behind the last call to action. */
+.try-outro::before {
+  content: ""; position: absolute; z-index: -1; inset: -12% -18%; pointer-events: none;
+  background: url(/pitch/v3/why.webp) center 62% / cover no-repeat; opacity: .42;
+  -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent);
+  mask-image: radial-gradient(closest-side, #000 30%, transparent);
+}
 .try-outro h3 { margin: 0; font-size: clamp(30px, min(3.6vw, 6.4vh), 54px); font-weight: 600; letter-spacing: -.04em; line-height: 1.04; }
 .try-outro p { margin: 14px auto 0; max-width: 46ch; color: #a1a1a6; font-size: 16px; line-height: 1.5; text-wrap: balance; }
 .try-outro-actions { margin-top: 28px; display: flex; justify-content: center; gap: 12px; }
@@ -511,6 +518,7 @@ button.try-coach:focus-visible { outline: 2px solid var(--signal); outline-offse
   .try-banner.is-loud .try-banner-text { font-size: 14px; }
   .try-honesty { font-size: 11px; text-align: left; }
   .try-outro { text-align: left; margin-top: 88px; }
+  .try-outro::before { inset: -8% -10%; opacity: .32; }
   .try-outro p { margin-left: 0; }
   .try-outro-actions { flex-direction: column; }
   .try-outro-actions .pitch-cta { width: 100%; }
