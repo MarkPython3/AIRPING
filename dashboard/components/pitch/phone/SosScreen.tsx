@@ -47,6 +47,10 @@ const PILLS = ["Not sure", "Medical", "Security", "Other"] as const;
 
 export default function SosScreen({ hold, active, step, live }: { hold: number; active: number; step: number; live?: SosLive }) {
   const fill = 1 - (1 - hold) * (1 - hold);
+  // One screen at a time: the hold screen is gone before the live one appears, so their
+  // texts never sit on top of each other mid-transition.
+  const outgoing = Math.max(0, 1 - active * 2);
+  const incoming = Math.max(0, active * 2 - 1);
   const holding = live ? live.pressed : hold > 0 && hold < 1;
   const category = live?.category ?? "Medical";
   const resolved = step >= 3;
@@ -61,7 +65,7 @@ export default function SosScreen({ hold, active, step, live }: { hold: number; 
         </div>
 
         <div className="ph-sos-swap">
-          <div className="ph-sos-ready" inert={active > .5} style={{ opacity: 1 - active, transform: `scale(${1 + active * .02})` }}>
+          <div className="ph-sos-ready" inert={active > .5} style={{ opacity: outgoing, transform: `scale(${1 + active * .02})` }}>
             <div className="ph-hold" style={{ transform: `scale(${holding ? .96 : 1})` }}>
               <svg viewBox="0 0 224 224">
                 <circle cx="112" cy="112" r="111.5" className="ph-hold-hair" />
@@ -97,7 +101,7 @@ export default function SosScreen({ hold, active, step, live }: { hold: number; 
             <div className="ph-stat ph-stat-gap"><span>Phones nearby</span><i aria-hidden="true" /><b>2</b></div>
           </div>
 
-          <div className="ph-sos-active" inert={active < .5} style={{ opacity: active, transform: `scale(${.98 + active * .02})` }}>
+          <div className="ph-sos-active" inert={active < .5} style={{ opacity: incoming, transform: `scale(${.98 + active * .02})` }}>
             <div className="ph-sos-state">
               <svg className={`ph-radar ${resolved ? "" : "is-live"}`} viewBox="0 0 72 72" aria-hidden="true">
                 <circle cx="36" cy="36" r="35.3" />

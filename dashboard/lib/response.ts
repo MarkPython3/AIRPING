@@ -20,9 +20,29 @@ const densityAt = (grid: Float32Array, x: number, y: number) =>
 
 export function planResponse(x: number, y: number, grid: Float32Array): ResponsePlan {
   const [sx, sy] = FIRST_AID;
-  const goal = nearestNode(x, y);
+  const start = nearestNode(sx, sy);
+  const n = NODES.length;
+  // Leave the walkways where the whole trip is cheapest, not at the corner nearest the alert,
+  // which can mean walking past it and doubling back. Open ground counts three times a
+  // walkway metre (buildings, fences, people), so the route still keeps to the paths.
+  const along = (to: number) => {
+    let length = 0;
+    for (let at = start, guard = 0; at !== to && guard <= n; guard++) {
+      const step = NEXT[at * n + to];
+      length += Math.hypot(NODES[step][0] - NODES[at][0], NODES[step][1] - NODES[at][1]);
+      at = step;
+    }
+    return length;
+  };
+  let goal = nearestNode(x, y);
+  const OPEN_GROUND = 3;
+  let best = along(goal) + OPEN_GROUND * Math.hypot(NODES[goal][0] - x, NODES[goal][1] - y);
+  for (let i = 0; i < n; i++) {
+    const total = along(i) + OPEN_GROUND * Math.hypot(NODES[i][0] - x, NODES[i][1] - y);
+    if (total < best - 1) { best = total; goal = i; }
+  }
   const nodes: [number, number][] = [];
-  let node = nearestNode(sx, sy);
+  let node = start;
   for (let guard = 0; guard <= NODES.length; guard++) {
     nodes.push(NODES[node]);
     if (node === goal) break;
