@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -194,11 +193,24 @@ fun AirPingApp(
         }
     }
 
-    // Demo: no code comparison. Any pairing that reaches the verify step is accepted on both
-    // phones, so friends only have to tap Connect.
-    val verify = network.links.firstOrNull { it.phase == LinkPhase.VERIFY }
-    LaunchedEffect(verify?.endpointId) {
-        verify?.let { model.network.decide(it.endpointId, true) }
+    // Festival HQ links are accepted by the controller itself. A request from another
+    // participant waits here for a person to say yes: nobody joins your phone without a tap.
+    val asking = network.links.firstOrNull { it.phase == LinkPhase.VERIFY && it.incoming }
+    if (asking != null) {
+        AirDialog(
+            title = "${asking.name} wants to connect",
+            onDismiss = { model.network.decide(asking.endpointId, false) },
+            confirm = { InkButton("Accept", { model.network.decide(asking.endpointId, true) }) },
+            dismiss = {
+                QuietButton("Decline", { model.network.decide(asking.endpointId, false) }, color = Air.colors.mute)
+            }
+        ) {
+            Text(
+                "Accept to chat with ${asking.name} and relay each other's messages over Bluetooth and Wi-Fi. Festival HQ connects by itself.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Air.colors.mute
+            )
+        }
     }
 }
 

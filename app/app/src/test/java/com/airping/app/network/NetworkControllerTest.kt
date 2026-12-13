@@ -28,6 +28,72 @@ class NetworkControllerTest {
     private val me = UserIdentity(UUID.fromString("00776655-4433-2211-8899-aabbccddeeff"), "Ana")
     private val peerId = UUID.fromString("11223344-5566-7788-9911-aabbccddeeff")
     private val peerName = "Ștefan"
+    private val hq = UserIdentity(UUID.fromString("ad000000-0000-4000-8000-000000000123"), "Festival HQ")
+
+    @Test
+    fun anotherParticipantHasToBeAcceptedByHand() = harness {
+        start()
+        found("AAAA")
+        transport.calls.clear()
+        transport.emit(TransportEvent.Verification("AAAA", peerName, "1234", incoming = true))
+        runCurrent()
+        assertEquals(LinkPhase.VERIFY, state().links.single().phase)
+        assertFalse(transport.calls.any { it.startsWith("accept") })
+        controller.decide("AAAA", accept = true)
+        runCurrent()
+        assertEquals(LinkPhase.CONNECTING, state().links.single().phase)
+        assertTrue("accept:AAAA" in transport.calls)
+    }
+
+    @Test
+    fun declinedParticipantIsDropped() = harness {
+        start()
+        found("AAAA")
+        transport.emit(TransportEvent.Verification("AAAA", peerName, "1234", incoming = true))
+        runCurrent()
+        controller.decide("AAAA", accept = false)
+        runCurrent()
+        assertTrue(state().links.isEmpty())
+    }
+
+    @Test
+    fun festivalHqIsAcceptedWithoutATap() = harness {
+        start()
+        found("HHHH", "Festival HQ")
+        transport.emit(TransportEvent.Verification("HHHH", "Festival HQ", "1234", incoming = true))
+        runCurrent()
+        assertEquals(LinkPhase.CONNECTING, state().links.single().phase)
+        assertTrue("accept:HHHH" in transport.calls)
+    }
+
+    @Test
+    fun festivalHqAcceptsParticipantsWithoutATap() = harness(hq) {
+        start()
+        found("AAAA")
+        transport.emit(TransportEvent.Verification("AAAA", peerName, "1234", incoming = true))
+        runCurrent()
+        assertEquals(LinkPhase.CONNECTING, state().links.single().phase)
+    }
+
+    @Test
+    fun participantsNeverDialByThemselves() = harness {
+        start()
+        found("AAAA")
+        found("HHHH", "Festival HQ")
+        transport.calls.clear()
+        scope.advanceTimeBy(30_000)
+        runCurrent()
+        assertFalse(transport.calls.any { it.startsWith("request") })
+    }
+
+    @Test
+    fun festivalHqDialsParticipantsByItself() = harness(hq) {
+        start()
+        found("AAAA")
+        scope.advanceTimeBy(6_000)
+        runCurrent()
+        assertTrue("request:AAAA" in transport.calls)
+    }
 
     @Test
     fun repeatedDiscoveryDeduplicatesEndpointsAndRetainsIdenticalDisplayNames() = harness {
@@ -155,8 +221,8 @@ class NetworkControllerTest {
         }
     }
 
-    private fun harness(body: suspend Harness.() -> Unit) = runTest {
-        val harness = Harness(this)
+    private fun harness(identity: UserIdentity = me, body: suspend Harness.() -> Unit) = runTest {
+        val harness = Harness(this, identity)
         try {
             harness.body()
         } finally {
@@ -164,7 +230,7 @@ class NetworkControllerTest {
         }
     }
 
-    private inner class Harness(val scope: TestScope) {
+    private inner class Harness(val scope: TestScope, val identity: UserIdentity) {
         val transport = FakeTransport()
         val logs = mutableListOf<String>()
         val controller = NetworkController(
@@ -176,15 +242,15 @@ class NetworkControllerTest {
         fun state() = controller.state.value
 
         suspend fun start() {
-            controller.configure(me, enabled = true)
+            controller.configure(identity, enabled = true)
             runCurrent()
             transport.emit(TransportEvent.Started(Operation.ADVERTISE))
             transport.emit(TransportEvent.Started(Operation.DISCOVER))
             runCurrent()
         }
 
-        fun found(endpoint: String) {
-            transport.emit(TransportEvent.Found(endpoint, peerName))
+        fun found(endpoint: String, name: String = peerName) {
+            transport.emit(TransportEvent.Found(endpoint, name))
             runCurrent()
         }
 

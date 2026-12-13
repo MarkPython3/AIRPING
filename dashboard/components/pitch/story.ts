@@ -36,7 +36,7 @@ export const scenes: readonly Scene[] = [
   { id: "messages", label: "Offline chat", time: "15s", status: "real", layout: "left",
     eyebrow: "Offline chat",
     title: "Sent with\nzero bars.",
-    body: "Phones find each other and connect on their own. Your message crosses the crowd, and a delivery receipt comes back the same way.",
+    body: "Tap Connect, your friend accepts, and the link is up. Festival HQ joins every phone by itself. Your message crosses the crowd, and a delivery receipt comes back the same way.",
     note: "Screens recreated from the Android app." },
   { id: "sos", label: "SOS", time: "15s", status: "real", layout: "right",
     eyebrow: "SOS",

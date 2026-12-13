@@ -10,7 +10,7 @@ No phones at hand? [Try the SOS loop in the browser](https://airping1.vercel.app
 
 1. Install the APK on two or more Android phones.
 2. Name one phone **Festival HQ** and keep its internet on. It's the organizers' phone.
-3. Open AirPing on all of them and keep it on screen. They connect by themselves within a few seconds. The other phones need no internet.
+3. Open AirPing on all of them and keep it on screen. Festival HQ connects to each phone by itself within a few seconds; two participants connect only when one taps Connect and the other accepts. The other phones need no internet.
 4. On another phone, hold **SOS** for 2 seconds.
 5. The alert appears on the [dashboard](https://airping1.vercel.app/dashboard). Press **Send help**, then **Mark resolved**: the phone shows each step (Sent, Organizers have it, Help on the way, Resolved).
 

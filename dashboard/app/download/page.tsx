@@ -28,7 +28,7 @@ export default function Download() {
         </div>
         <ol className="pitch-access-steps">
           <li>Name one phone <strong>Festival HQ</strong> and keep its internet on.</li>
-          <li>Open AirPing on both phones and keep it on screen. They connect by themselves.</li>
+          <li>Open AirPing on both phones and keep it on screen. Festival HQ connects to the other phone by itself.</li>
           <li>On the other phone, hold <strong>SOS</strong> for two seconds.</li>
           <li>Press <strong>Send help</strong> on the dashboard and watch the phone follow.</li>
         </ol>

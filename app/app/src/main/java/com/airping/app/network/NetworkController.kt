@@ -92,16 +92,18 @@ class NetworkController(
         }
     }
 
+    /**
+     * Festival HQ links itself to every participant nearby; participants never dial anyone on
+     * their own. Two participants connect only when one taps Connect and the other accepts.
+     * Only HQ dialing also keeps both sides of a pair from dialing at once (Nearby 8012).
+     */
     private fun autoDial() {
         if (!hasOutgoingSlot()) return
-        val connected = links.values.map { it.name }.toSet()
-        val nearby = candidates.visible(links.keys, slotAvailable = true).filter { it.canConnect }
-        // Only one side of a pair dials: the phone whose name sorts first (the organizer always
-        // dials). Both dialing at once is what fails with Nearby 8012. The other side just accepts.
         val me = activeProfile?.username ?: return
-        val mine = SosDemo.isAdmin(me)
-        val pick = nearby.filter { it.name !in connected && (mine || (!SosDemo.isAdmin(it.name) && me < it.name)) }
-            .let { list -> list.firstOrNull { SosDemo.isAdmin(it.name) } ?: list.firstOrNull() }
+        if (!SosDemo.isAdmin(me)) return
+        val connected = links.values.map { it.name }.toSet()
+        val pick = candidates.visible(links.keys, slotAvailable = true)
+            .firstOrNull { it.canConnect && it.name !in connected && !SosDemo.isAdmin(it.name) }
             ?: return
         requestCandidate(pick.endpointId, suggested = true)
     }
@@ -210,9 +212,8 @@ class NetworkController(
                 queue.send { if (session == generation) pulse() }
             }
         }
-        // Demo: join the mesh by yourself. Every couple of seconds dial a phone nearby, the
-        // organizer (Festival HQ) first. The random spacing keeps two phones from dialing each
-        // other at the same instant; failed attempts back off through the candidate cooldown.
+        // Festival HQ joins every phone nearby by itself (see autoDial: participants don't dial).
+        // The random spacing spreads the attempts; failed ones back off through the cooldown.
         scope.launch {
             while (activeProfile != null && session == generation) {
                 delay(1_500L + Random.nextLong(3_000L))
@@ -333,10 +334,23 @@ class NetworkController(
         )
         scheduleLinkTimeout(endpoint)
         event(if (request.incoming) "Incoming verification requested" else "Peer verification requested")
-        // Demo: no code comparison, accept straight away (same path as the "Codes match" button).
-        links[endpoint] = links.getValue(endpoint).copy(phase = LinkPhase.CONNECTING, digits = null)
-        transport.accept(endpoint)
-        event("Local verification accepted")
+        if (acceptsByItself(request.name, request.incoming, previous)) {
+            links[endpoint] = links.getValue(endpoint).copy(phase = LinkPhase.CONNECTING, digits = null)
+            transport.accept(endpoint)
+            event("Local verification accepted")
+        }
+        // Otherwise the link waits in VERIFY until the person taps Accept or Decline (decide()).
+    }
+
+    /**
+     * Festival HQ on either side: accepted straight away, so every phone reaches the organizers
+     * without a tap. Between two participants it takes a person: the phone that asked (an
+     * outgoing request, or one that was already requesting this peer) accepts by itself, and the
+     * phone being asked shows Accept / Decline.
+     */
+    private fun acceptsByItself(peer: String, incoming: Boolean, previous: PeerLink?): Boolean {
+        val me = activeProfile?.username.orEmpty()
+        return SosDemo.isAdmin(me) || SosDemo.isAdmin(peer) || !incoming || previous?.phase == LinkPhase.REQUESTING
     }
 
     private suspend fun connect(result: TransportEvent.ConnectionResult) {

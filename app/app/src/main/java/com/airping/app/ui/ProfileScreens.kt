@@ -184,7 +184,7 @@ internal fun SettingsScreen(
 
         GroupTitle("Privacy")
         Text(
-            "Chat history lives on this phone. Messages hop phone to phone over Bluetooth and Wi-Fi, and phones that relay them can read them.\n\nThis is a demo build: nearby phones pair automatically, and an SOS travels as a mesh message to the organizer phone (${SosDemo.ADMIN_NAME}), which posts it to the event dashboard. SOS does not include your location.",
+            "Chat history lives on this phone. Messages hop phone to phone over Bluetooth and Wi-Fi, and phones that relay them can read them.\n\nThis is a demo build: Festival HQ connects to nearby phones by itself; to connect with a friend, tap Connect on Nearby and they accept. An SOS travels as a mesh message to the organizer phone (${SosDemo.ADMIN_NAME}), which posts it to the event dashboard. SOS does not include your location.",
             style = MaterialTheme.typography.bodyMedium,
             color = Air.colors.mute
         )
