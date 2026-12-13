@@ -4,6 +4,8 @@
 
 No signal at a festival? Phones pass messages to each other over Bluetooth and Wi-Fi. An SOS hops phone to phone until it reaches the organizers, and shows up on their dashboard.
 
+![The organizer dashboard: messages hop phone to phone across the crowd (green) and an SOS hops to Festival HQ (red). Crowd and chat traffic are simulated; SOS alerts are real.](docs/media/dashboard-mesh.gif)
+
 No phones at hand? [Try the SOS loop in the browser](https://airping1.vercel.app/#try) (a local simulation, nothing is sent).
 
 ## Try it

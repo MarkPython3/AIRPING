@@ -57,6 +57,8 @@ If only the dashboard is slow, keep talking over the phone: phone B still shows 
 
 **Why ntfy?** It let us connect the organizer phone to a hosted dashboard with no accounts, keys or server to run, so any juror can open the dashboard. A real event would put an authenticated organizer backend in its place; the phone side doesn't change.
 
+**How do phones connect?** Festival HQ connects to every phone nearby by itself, so anyone can reach the organizers without a tap. Two participants connect only when one taps Connect and the other accepts.
+
 **Range and hops?** Each hop is phone-to-phone radio range, typically tens of metres over Bluetooth and Wi-Fi. A message may take up to four hops by default, and an undelivered message waits on the device for up to 15 minutes while a path opens. We have tested this on two Android phones in a room, not across a festival field.
 
 **Battery?** We have not measured battery drain yet. Discovery and connections run while the app is on screen; measuring and tuning that is on the list before any real event.
@@ -65,7 +67,7 @@ If only the dashboard is slow, keep talking over the phone: phone B still shows 
 
 **iPhone?** Android today. Nearby Connections is Android-first; an iOS version would need its own transport.
 
-**What is real and what is concept?** Real and shown live: mesh chat with delivery receipts, the two-second SOS, Festival HQ relaying to the dashboard, and Send help / Mark resolved coming back to the phone. Concept, and marked as such on the site: group chats, the friend compass, meeting points. The dashboard's crowd heatmap is simulated data.
+**What is real and what is concept?** Real and shown live: mesh chat with delivery receipts, the two-second SOS, Festival HQ relaying to the dashboard, and Send help / Mark resolved coming back to the phone. Concept, and marked as such on the site: group chats, the friend compass, meeting points. The dashboard's crowd heatmap and the message traffic animated on its map are simulated data; the SOS alerts on it are real.
 
 ## Run the site locally
 
