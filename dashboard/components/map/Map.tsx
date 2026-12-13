@@ -187,9 +187,9 @@ export default function FestivalMap(props: Props) {
         <SimulatedBadge />
       </div>
       {(props.showHeat || props.showMesh) && (
-        <div className="map-legend material pointer-events-none absolute bottom-4 left-4 z-[1000] rounded-xl px-3 py-2.5 text-[11px]">
+        <div className="map-legend material pointer-events-none absolute bottom-4 left-4 z-[1000] rounded-xl px-3 py-2.5 text-[11px] max-sm:bottom-3 max-sm:left-3 max-sm:px-2.5 max-sm:py-2">
           {props.showHeat && (
-            <div className="w-40">
+            <div className="w-40 max-sm:w-28">
               <div className="heat-scale h-1.5 rounded-full" />
               <div className="mt-1 flex justify-between text-mute">
                 <span>Quiet</span>
@@ -198,7 +198,7 @@ export default function FestivalMap(props: Props) {
             </div>
           )}
           {props.showMesh && (
-            <div className={`flex items-center gap-2 ${props.showHeat ? "mt-2 border-t border-line pt-2" : ""}`}>
+            <div className={`flex items-center gap-2 ${props.showHeat ? "mt-2 border-t border-line pt-2 max-sm:mt-1.5 max-sm:pt-1.5" : ""}`}>
               <span className="mesh-swatch" aria-hidden><i /><i /><i /></span>
               <span className="text-mute">
                 <span className="font-mono tabular-nums text-ink">{rate.toLocaleString("en-US")}</span> hops/min

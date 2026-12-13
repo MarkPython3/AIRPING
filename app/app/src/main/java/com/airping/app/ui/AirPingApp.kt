@@ -199,7 +199,8 @@ fun AirPingApp(
     if (asking != null) {
         AirDialog(
             title = "${asking.name} wants to connect",
-            onDismiss = { model.network.decide(asking.endpointId, false) },
+            // Only the buttons decide: a stray tap outside must not turn a friend away.
+            onDismiss = {},
             confirm = { InkButton("Accept", { model.network.decide(asking.endpointId, true) }) },
             dismiss = {
                 QuietButton("Decline", { model.network.decide(asking.endpointId, false) }, color = Air.colors.mute)

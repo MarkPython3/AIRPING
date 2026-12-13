@@ -336,6 +336,8 @@ class NetworkController(
         event(if (request.incoming) "Incoming verification requested" else "Peer verification requested")
         if (acceptsByItself(request.name, request.incoming, previous)) {
             links[endpoint] = links.getValue(endpoint).copy(phase = LinkPhase.CONNECTING, digits = null)
+            // A fresh timer for the new link object: the asker may now wait on a person's tap.
+            scheduleLinkTimeout(endpoint)
             transport.accept(endpoint)
             event("Local verification accepted")
         }

@@ -46,6 +46,20 @@ class NetworkControllerTest {
     }
 
     @Test
+    fun theAskerGivesUpIfTheOtherPersonNeverAnswers() = harness {
+        start()
+        found("AAAA")
+        controller.request("AAAA")
+        runCurrent()
+        transport.emit(TransportEvent.Verification("AAAA", peerName, "1234", incoming = false))
+        runCurrent()
+        assertEquals(LinkPhase.CONNECTING, state().links.single().phase)
+        scope.advanceTimeBy(46_000)
+        runCurrent()
+        assertTrue(state().links.isEmpty())
+    }
+
+    @Test
     fun declinedParticipantIsDropped() = harness {
         start()
         found("AAAA")
