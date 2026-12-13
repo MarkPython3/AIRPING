@@ -15,14 +15,14 @@ import "./pitch.css";
 
 const lastChapter = scenes.length - 1;
 const art = "/pitch/v2";
+const photo = "/pitch/v3";
 const NEXT = sceneIndex("next");
 const WHY = sceneIndex("why");
 const ILLUSTRATIVE: SceneId[] = ["network", "next", "why"];
 
-function Opening({ position, reduced }: { position: number; reduced: boolean }) {
+function Opening({ position, reduced, armed }: { position: number; reduced: boolean; armed: boolean }) {
   const enteringMesh = ease((position - .16) / .86);
-  const closing = ease((position - (lastChapter - .43)) / .43);
-  const opacity = reduced ? .32 : 1 - enteringMesh + closing * .22;
+  const opacity = reduced ? .32 : 1 - enteringMesh;
   // Locally decoded stills from the four-second Higgsfield shot. Direct frame
   // selection makes reverse scrubbing independent of browser video seek latency.
   const frame = Math.round(ease(position / .96) * 47);
@@ -35,7 +35,9 @@ function Opening({ position, reduced }: { position: number; reduced: boolean }) 
       {!reduced && (
         <div className="pitch-film-frame" data-frame={frame} style={{ visibility: position < 1 ? "visible" : "hidden" }}>
           {[1, 2, 3, 4].map((number, index) => (
-            <img key={number} src={`${art}/festival-${number}.webp`} alt="" decoding="async"
+            // Sheet 1 paints with the hero; the other three (900 KB) wait for the first scroll,
+            // so the first load stays small. Until a sheet lands, the poster below shows through.
+            <img key={number} src={number === 1 || armed ? `${art}/festival-${number}.webp` : undefined} alt="" decoding="async"
               fetchPriority={number === 1 ? "high" : "low"}
               style={{
                 visibility: index === sheet ? "inherit" : "hidden",
@@ -45,6 +47,82 @@ function Opening({ position, reduced }: { position: number; reduced: boolean }) 
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Night photography behind the scenes that carry the story (Higgsfield stills, monochrome
+ * with the one mint accent). Each layer cross-fades with its scene, like the opening film,
+ * and carries its own scrim so the copy over it stays AA-legible. Nothing is fetched until
+ * the scene is near; the film only plays while it is on screen.
+ */
+type Photo = { id: SceneId; src?: string; portrait?: string; film?: boolean; max: number; flip?: boolean };
+const PHOTOS: Photo[] = [
+  { id: "network", film: true, portrait: `${photo}/crowd-mesh-portrait.webp`, max: .85 },
+  { id: "messages", src: `${photo}/relay-hands.webp`, max: .8 },
+  { id: "sos", src: `${photo}/sos-hand.webp`, portrait: `${photo}/sos-hand-portrait.webp`, max: .85, flip: true },
+  { id: "organizers", src: `${photo}/hq-tent.webp`, max: .75 },
+  { id: "connected", film: true, portrait: `${photo}/crowd-mesh-portrait.webp`, max: .9 },
+];
+const FILM_SCENES = PHOTOS.filter((p) => p.film).map((p) => sceneIndex(p.id));
+const NEAR = 1.25;
+/** The film (1 MB) waits until the juror is under a scene away, so the hero loads alone. */
+const FILM_NEAR = .8;
+
+/** 1 on the scene, 0 a little more than half a scene away: neighbours dip through black. */
+const weightAt = (position: number, index: number) => clamp(1 - Math.abs(position - index) * 1.7);
+
+function Film({ weight, narrow, onScreen }: { weight: number; narrow: boolean; onScreen: boolean }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const playing = weight > .01 && onScreen;
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    if (playing) v.play().catch(() => { /* autoplay refused: the poster stays */ });
+    else v.pause();
+  }, [playing]);
+  if (narrow) return <img src={`${photo}/crowd-mesh-portrait.webp`} alt="" decoding="async" />;
+  return (
+    <video ref={video} muted loop playsInline autoPlay preload="metadata" poster={`${photo}/crowd-mesh-loop-poster.webp`}
+      disablePictureInPicture disableRemotePlayback tabIndex={-1}>
+      <source src={`${photo}/crowd-mesh-loop.mp4`} type="video/mp4" />
+    </video>
+  );
+}
+
+function Backdrops({ position, narrow, onScreen }: { position: number; narrow: boolean | null; onScreen: boolean }) {
+  // Scenes the juror has come near keep their picture, so scrolling back never re-fetches.
+  const primed = useRef(new Set<SceneId>());
+  const filmWeight = Math.max(...FILM_SCENES.map((i) => weightAt(position, i)));
+  // Never in the server HTML: until the client knows the screen size, it can't pick film or still.
+  const filmNear = narrow !== null && FILM_SCENES.some((i) => Math.abs(position - i) < FILM_NEAR);
+  return (
+    <>
+      <div className="pitch-photo pitch-photo-film" data-scene={scenes[Math.min(lastChapter, Math.round(position))].id}
+        style={{ opacity: filmWeight * (PHOTOS.find((p) => p.id === scenes[Math.min(lastChapter, Math.round(position))].id)?.max ?? .85), visibility: filmWeight > 0 ? "visible" : "hidden",
+          transform: `scale(${1.015 + (1 - filmWeight) * .035})` }}>
+        {/* Mounted only near its scenes, so its decoder is released everywhere else. */}
+        {filmNear && <Film weight={filmWeight} narrow={!!narrow} onScreen={onScreen} />}
+      </div>
+      {PHOTOS.filter((p) => !p.film).map((p) => {
+        const index = sceneIndex(p.id);
+        if (Math.abs(position - index) < NEAR) primed.current.add(p.id);
+        const weight = weightAt(position, index);
+        const scale = 1.015 + (1 - weight) * .035;
+        return (
+          <div key={p.id} className={`pitch-photo pitch-photo-${p.id}`}
+            style={{ opacity: weight * p.max, visibility: weight > 0 ? "visible" : "hidden",
+              transform: `scale(${p.flip && !narrow ? -scale : scale}, ${scale})` }}>
+            {primed.current.has(p.id) && (
+              <picture>
+                {p.portrait && <source media="(max-width: 649px)" srcSet={p.portrait} />}
+                <img src={p.src} alt="" decoding="async" />
+              </picture>
+            )}
+          </div>
+        );
+      })}
+    </>
   );
 }
 
@@ -213,7 +291,13 @@ export default function Pitch({ downloadUrl, apkSize = "15 MB" }: { downloadUrl:
   // "Pause motion": for jurors who are sensitive to motion but haven't set the OS preference.
   const [paused, setPaused] = useState(false);
   const reduced = systemReduced || paused;
+  // Phones get the portrait stills and no film; the film only runs while the stage is on screen.
+  const [narrow, setNarrow] = useState<boolean | null>(null);
+  const [onScreen, setOnScreen] = useState(true);
   const still = useRef(false);
+  // Heavy pictures that the hero doesn't need wait for the juror to start moving.
+  const [armed, setArmed] = useState(false);
+  const terrainPrimed = useRef(false);
   const reanchor = useRef<() => void>(() => {});
   const index = Math.min(lastChapter, Math.round(position));
   const scene = scenes[index];
@@ -226,6 +310,13 @@ export default function Pitch({ downloadUrl, apkSize = "15 MB" }: { downloadUrl:
     preference();
     media.addEventListener("change", preference);
     try { if (localStorage.getItem("airping-motion") === "paused") setPaused(true); } catch { /* private mode */ }
+    const phone = matchMedia("(max-width: 649px)");
+    const fit = () => setNarrow(phone.matches);
+    fit();
+    phone.addEventListener("change", fit);
+    // A sliver of the stage above the SOS sandbox doesn't count: the film stops once the juror is in it.
+    const seen = new IntersectionObserver(([entry]) => setOnScreen(entry.intersectionRatio > .3), { threshold: [0, .3, .6] });
+    if (stage.current) seen.observe(stage.current);
     let frame = 0;
     let previousTime = 0;
     let displayed = progress.current;
@@ -296,10 +387,16 @@ export default function Pitch({ downloadUrl, apkSize = "15 MB" }: { downloadUrl:
       update();
     };
     update();
-    // Warm the organizer capture once the page is idle, so the browser frame never opens empty.
-    const warm = () => { const img = new Image(); img.decoding = "async"; img.src = `${art}/dashboard.webp`; };
-    const canIdle = typeof requestIdleCallback === "function";
-    const idle = canIdle ? requestIdleCallback(warm, { timeout: 2500 }) : setTimeout(warm, 1200) as unknown as number;
+    // The rest of the opening film loads on the first sign of intent (or after a quiet spell),
+    // never with the hero itself.
+    const intents = ["scroll", "wheel", "touchstart", "keydown", "pointerdown"] as const;
+    const arm = () => {
+      setArmed(true);
+      clearTimeout(armTimer);
+      intents.forEach((type) => removeEventListener(type, arm));
+    };
+    const armTimer = window.setTimeout(arm, 5000);
+    intents.forEach((type) => addEventListener(type, arm, { passive: true }));
     addEventListener("scroll", update, { passive: true });
     addEventListener("resize", resize);
     addEventListener("hashchange", jumpToAnchor);
@@ -307,8 +404,11 @@ export default function Pitch({ downloadUrl, apkSize = "15 MB" }: { downloadUrl:
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(resizeTimer);
-      if (canIdle) cancelIdleCallback(idle); else clearTimeout(idle);
+      clearTimeout(armTimer);
+      intents.forEach((type) => removeEventListener(type, arm));
       media.removeEventListener("change", preference);
+      phone.removeEventListener("change", fit);
+      seen.disconnect();
       removeEventListener("scroll", update);
       removeEventListener("resize", resize);
       removeEventListener("hashchange", jumpToAnchor);
@@ -328,13 +428,24 @@ export default function Pitch({ downloadUrl, apkSize = "15 MB" }: { downloadUrl:
       reanchor.current();
     });
   }, [reduced]);
+  // Warm the organizer capture two scenes ahead, so the browser frame never opens empty.
+  const nearConsole = position > sceneIndex("organizers") - 2.2;
+  useEffect(() => {
+    if (!nearConsole) return;
+    const img = new Image();
+    img.decoding = "async";
+    img.src = `${art}/dashboard.webp`;
+  }, [nearConsole]);
   const togglePause = () => {
     const next = !paused;
     setPaused(next);
     try { localStorage.setItem("airping-motion", next ? "paused" : "on"); } catch { /* private mode */ }
   };
 
-  const terrain = reduced ? 0 : Math.max(0, 1 - Math.min(Math.abs(position - NEXT), Math.abs(position - WHY)) * 1.4) * .3;
+  const terrainDistance = Math.min(Math.abs(position - NEXT), Math.abs(position - WHY));
+  const terrain = reduced ? 0 : Math.max(0, 1 - terrainDistance * 1.4) * .3;
+  // Fetched once the juror is a scene and a half away, then kept.
+  if (!reduced && terrainDistance < 1.6) terrainPrimed.current = true;
 
   return (
     <main className={`pitch pitch-v2 ${sans.variable} ${mono.variable}`} data-reduced={reduced}>
@@ -358,9 +469,10 @@ export default function Pitch({ downloadUrl, apkSize = "15 MB" }: { downloadUrl:
         {!reduced && scenes.map((s, i) => <div key={s.id} id={s.id} className="pitch-anchor" style={{ top: `calc(var(--stage-height) * ${i * STEP})` }} />)}
         <div className="pitch-stage" ref={stage} data-scene={scene.id}>
           <div className="pitch-art" aria-hidden="true">
-            <Opening position={position} reduced={reduced} />
-            <img className="pitch-terrain" src="/pitch/higgsfield-terrain.webp" alt="" decoding="async" loading="lazy"
-              style={{ opacity: terrain, visibility: terrain > 0 ? "visible" : "hidden", transform: `scale(${1 + ease(position - NEXT) * .07})` }} />
+            <Opening position={position} reduced={reduced} armed={armed} />
+            {!reduced && <Backdrops position={position} narrow={narrow} onScreen={onScreen} />}
+            {terrainPrimed.current && <img className="pitch-terrain" src="/pitch/higgsfield-terrain.webp" alt="" decoding="async"
+              style={{ opacity: terrain, visibility: terrain > 0 ? "visible" : "hidden", transform: `scale(${1 + ease(position - NEXT) * .07})` }} />}
           </div>
           <div className="pitch-visual"><Crowd position={position} reduced={reduced} /></div>
           {!reduced && <Product id={scene.id} local={local} emphasis={emphasis} />}

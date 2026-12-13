@@ -35,7 +35,13 @@
   --color-fill: var(--fill);
   --color-signal: var(--signal);
   --color-danger: var(--danger);
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", sans-serif;
+}
+
+/* Not inline: font-sans / font-mono read the variable on the element, so the self-hosted Geist
+   faces that app/layout.tsx puts on <body> (components/pitch/fonts.ts) reach every page. These
+   are only the fallbacks for anything rendered outside <body>. */
+@theme {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 

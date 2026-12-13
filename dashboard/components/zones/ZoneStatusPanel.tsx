@@ -43,8 +43,9 @@ export default function ZoneStatusPanel({ readings, threshold, onThreshold, sele
                 }`}
               >
                 <span className="min-w-0 flex-1">
-                  <span className={`flex items-center gap-2 text-[14px] ${selected ? "font-semibold" : ""}`}>
-                    <span className="truncate">{r.zone.name}</span>
+                  <span className={`flex items-center gap-2 text-[14px] leading-snug ${selected ? "font-semibold" : ""}`}>
+                    {/* Long names ("Main Entrance / Exit") wrap to a second line instead of losing their end. */}
+                    <span className="min-w-0 text-pretty break-words">{r.zone.name}</span>
                     {r.crowded && (
                       <span className="shrink-0 rounded-full bg-ink px-1.5 py-px text-[10px] font-bold uppercase tracking-[0.04em] text-paper">
                         Crowded

@@ -179,7 +179,7 @@ export default function DashboardPage() {
         waitingId={waitingId}
       />
       <main
-        className={`grid min-h-0 flex-1 lg:grid-cols-[17rem_minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)] ${
+        className={`grid min-h-0 flex-1 lg:grid-cols-[18rem_minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)] ${
           phoneBar ? "max-lg:pb-40" : ""
         }`}
       >

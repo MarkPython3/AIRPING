@@ -4,8 +4,8 @@
 @font-face { font-family: GeistMono; src: url(../../components/pitch/fonts/GeistMono-Variable.woff2) format("woff2"); font-weight: 100 900; }
 html, body { margin: 0; width: 1200px; height: 630px; background: #000; overflow: hidden; }
 body { position: relative; font-family: Geist, sans-serif; color: #f5f5f6; -webkit-font-smoothing: antialiased; }
-canvas { position: absolute; inset: 0; }
-.fade { position: absolute; inset: 0; background: linear-gradient(90deg, #000 0%, #000 34%, #000c 52%, transparent 78%); }
+img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 62% 64%; transform: scale(1.18); transform-origin: 70% 70%; }
+.fade { position: absolute; inset: 0; background: linear-gradient(90deg, #000 0%, #000e 30%, #0009 50%, transparent 74%), linear-gradient(0deg, #000d 0%, transparent 22%), linear-gradient(180deg, #0008 0%, transparent 30%); }
 .copy { position: absolute; left: 80px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; width: 720px; }
 .brand { display: flex; align-items: center; gap: 12px; font-size: 30px; font-weight: 600; letter-spacing: -.03em; }
 .brand svg { width: 46px; height: 46px; }
@@ -16,7 +16,8 @@ p { margin: 30px 0 0; font-size: 25px; line-height: 1.4; color: #c7c7cc; letter-
 .meta { position: absolute; left: 80px; right: 80px; bottom: 44px; display: flex; justify-content: space-between; font-family: GeistMono, monospace; font-size: 16px; letter-spacing: .06em; text-transform: uppercase; color: #8e8e93; }
 .meta i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4fd787; margin-right: 10px; vertical-align: 1px; }
 </style></head><body>
-<canvas id="c" width="2400" height="1260" style="width:1200px;height:630px"></canvas>
+<!-- The pitch photograph: an aerial crowd, every phone a lit node of the mesh (Higgsfield still). -->
+<img id="photo" src="../../public/pitch/v3/crowd-mesh.webp" alt="">
 <div class="fade"></div>
 <div class="copy">
   <div class="brand"><svg viewBox="28 28 52 52" fill="none"><path d="M37,47 C46.4,37.6 61.6,37.6 71,47 M44,55 C49.5,49.5 58.5,49.5 64,55" stroke="#f5f5f6" stroke-width="3.2" stroke-linecap="round"/><circle cx="54" cy="65" r="3.5" fill="#4fd787"/></svg><span>AirPing<b>.</b></span></div>
@@ -25,20 +26,8 @@ p { margin: 30px 0 0; font-size: 25px; line-height: 1.4; color: #c7c7cc; letter-
 </div>
 <div class="meta"><span><i></i>Works on Android today</span><span>Festival Connectivity · NIBIRU 2027</span></div>
 <script>
-// The same seeded crowd as the pitch canvas, with a lit route hopping across it.
-const c = document.getElementById("c").getContext("2d"); c.scale(2, 2);
-const rnd = (s) => { const n = Math.sin(s * 721.13 + 19.7) * 43758.5453; return n - Math.floor(n); };
-const pts = Array.from({ length: 260 }, (_, i) => { const a = rnd(i + 100) * Math.PI * 2, r = Math.sqrt(rnd(i + 500)); return [760 + Math.cos(a) * r * 470, 300 + Math.sin(a) * r * 330]; });
-c.strokeStyle = "#4fd787"; c.globalAlpha = .22; c.lineWidth = 1; c.beginPath();
-pts.forEach((a, i) => { let n = 0; for (let j = i + 1; j < pts.length && n < 2; j++) { const b = pts[j], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > 20 && d < 78) { c.moveTo(...a); c.lineTo(...b); n++; } } });
-c.stroke();
-pts.forEach((p, i) => { c.globalAlpha = .25 + rnd(i + 2) * .45; c.fillStyle = "#f5f5f6"; c.beginPath(); c.arc(p[0], p[1], 1 + rnd(i) * 1.6, 0, 7); c.fill(); });
-const route = [[700, 420], [820, 330], [930, 390], [1030, 260], [1110, 170]];
-c.globalAlpha = .95; c.lineWidth = 2.4; c.beginPath(); route.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.stroke();
-route.forEach((p, i) => { const big = i === 0 || i === route.length - 1;
-  c.globalAlpha = .16; c.fillStyle = "#4fd787"; c.beginPath(); c.arc(p[0], p[1], big ? 18 : 11, 0, 7); c.fill();
-  c.globalAlpha = .7; c.lineWidth = 1.5; c.beginPath(); c.arc(p[0], p[1], big ? 14 : 9, 0, 7); c.stroke();
-  c.globalAlpha = 1; c.beginPath(); c.arc(p[0], p[1], big ? 6 : 4, 0, 7); c.fill(); });
-document.fonts.ready.then(() => document.body.dataset.ready = "1");
+// Ready once the photo is decoded and both faces are loaded.
+const photo = document.getElementById("photo");
+Promise.all([photo.decode(), document.fonts.ready]).then(() => document.body.dataset.ready = "1");
 </script>
 </body></html>

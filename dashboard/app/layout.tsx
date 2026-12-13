@@ -1,5 +1,6 @@
 // 👤 PERSOANA 3 — layout-ul general (font, temă, metadata)
 import type { Metadata, Viewport } from "next";
+import { mono, sans } from "@/components/pitch/fonts";
 import "./globals.css";
 
 const description = "Offline mesh chat and SOS for festivals. Phones relay messages to each other over Bluetooth and Wi-Fi, and an SOS reaches the organizers with zero bars.";
@@ -38,7 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className="antialiased">{children}</body>
+      <body className={`${sans.variable} ${mono.variable} antialiased`}>{children}</body>
     </html>
   );
 }

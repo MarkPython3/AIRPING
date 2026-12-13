@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AirPing · SOS</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <!--
   Hackathon demo dashboard. No server, no install: open this file in any browser.
-  The phone named admin123 posts every SOS it receives over the mesh to the public
+  The phone named Festival HQ posts every SOS it receives over the mesh to the public
   ntfy topic below; this page listens to it live. Anyone who knows the topic can read it.
 -->
 <style>
@@ -51,7 +52,7 @@
   li.active .time em { color: var(--signal); }
   li.stopped { opacity: .45; }
   .empty { color: var(--faint); padding: 24px 0; }
-  button {
+  button { white-space: nowrap;
     font: inherit; font-size: 13px; color: var(--mute); background: none;
     border: 1px solid var(--hairline); border-radius: 999px; padding: 6px 14px; cursor: pointer;
   }
@@ -66,7 +67,7 @@
   <header>
     <div>
       <h1>Emergency SOS</h1>
-      <p class="sub">Alerts relayed phone to phone over Bluetooth, then to here by the organizer phone.</p>
+      <p class="sub">Alerts relayed phone to phone over Bluetooth, then to here by Festival HQ, the organizer phone.</p>
     </div>
     <div style="display:flex; gap:16px; align-items:center">
       <button id="sound">Sound on</button>

@@ -1,11 +1,42 @@
 import Link from "next/link";
+import { ArrowRight, ArrowUpRight, Download as DownloadIcon } from "lucide-react";
 import Brand from "@/components/pitch/Brand";
 import { mono, sans } from "@/components/pitch/fonts";
-import { androidDownloadUrl } from "@/lib/download";
+import { androidDownloadUrl, apkSize } from "@/lib/download";
 import "@/components/pitch/pitch.css";
 
 export const metadata = { title: { absolute: "Download for Android · AirPing" } };
+
 export default function Download() {
   const url = androidDownloadUrl() ?? "/airping.apk";
-  return <main className={`pitch pitch-access ${sans.variable} ${mono.variable}`}><Link href="/" aria-label="AirPing home"><Brand /></Link><div className="pitch-access-content"><span className="pitch-eyebrow">AIRPING / ANDROID</span><h1>{url ? "Take the network with you." : "The next connection is coming."}</h1><p>{url ? "Download the Android release. Nearby-device permissions are required for mesh connectivity; delivery depends on available peers." : "A public Android APK has not been published yet. The download will appear here when an audited release is available."}</p>{url && <a className="pitch-button pitch-button-primary" href={url}>Download for Android ↗</a>}<p><Link className="pitch-button" href="/#connected">Back to AirPing</Link></p></div></main>;
+  return (
+    <main className={`pitch pitch-access ${sans.variable} ${mono.variable}`}>
+      <Link href="/" aria-label="AirPing home"><Brand /></Link>
+      <div className="pitch-access-content">
+        <span className="pitch-eyebrow">AIRPING / ANDROID</span>
+        <h1>Take the network with you.</h1>
+        <p>Install it on two Android phones. AirPing asks for nearby-device permissions to find other phones; a message gets through when phones are in range.</p>
+        <div className="pitch-access-actions">
+          <a className="pitch-cta pitch-cta-primary" href={url} download="AirPing.apk">
+            <DownloadIcon size={19} strokeWidth={2.2} aria-hidden="true" />
+            <span>Download for Android<small>APK · {apkSize()} · Android 8+</small></span>
+          </a>
+          <Link className="pitch-cta" href="/dashboard">
+            <span>Open the dashboard<small>Organizer console, no login</small></span>
+            <ArrowUpRight size={19} aria-hidden="true" />
+          </Link>
+        </div>
+        <ol className="pitch-access-steps">
+          <li>Name one phone <strong>Festival HQ</strong> and keep its internet on.</li>
+          <li>Open AirPing on both phones and keep it on screen. They connect by themselves.</li>
+          <li>On the other phone, hold <strong>SOS</strong> for two seconds.</li>
+          <li>Press <strong>Send help</strong> on the dashboard and watch the phone follow.</li>
+        </ol>
+        <p className="pitch-access-links">
+          <Link href="/#try">No phones at hand? Try the SOS loop in your browser<ArrowRight size={15} aria-hidden="true" /></Link>
+          <Link href="/">Back to AirPing</Link>
+        </p>
+      </div>
+    </main>
+  );
 }

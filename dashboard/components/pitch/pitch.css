@@ -87,6 +87,36 @@
   background: linear-gradient(90deg, #000e 4%, #0009 36%, transparent 68%), linear-gradient(0deg, #000 0%, transparent 34%);
 }
 .pitch-terrain { filter: brightness(1.2); }
+/* Scene photography (see Backdrops in Pitch.tsx). Opacity and scale come from the playhead;
+   each layer's scrim darkens exactly where that scene's copy sits. */
+.pitch-photo { position: absolute; inset: 0; overflow: hidden; will-change: opacity, transform; }
+.pitch-photo picture, .pitch-photo img, .pitch-photo video {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
+}
+.pitch-photo::after { content: ""; position: absolute; inset: 0; }
+.pitch-photo-film video, .pitch-photo-film img { object-position: 50% 70%; }
+.pitch-photo-film::after {
+  background: linear-gradient(180deg, #000 0%, rgb(0 0 0 / .86) 22%, rgb(0 0 0 / .5) 46%, rgb(0 0 0 / .18) 72%, rgb(0 0 0 / .6) 100%);
+}
+.pitch-photo-film[data-scene="connected"]::after {
+  background:
+    radial-gradient(ellipse 58% 50% at 50% 63%, rgb(0 0 0 / .93), rgb(0 0 0 / .75) 60%, transparent),
+    linear-gradient(180deg, rgb(0 0 0 / .7) 0%, rgb(0 0 0 / .25) 40%, rgb(0 0 0 / .3) 80%, rgb(0 0 0 / .8) 100%);
+}
+.pitch-photo-messages img { object-position: 60% 50%; }
+.pitch-photo-messages::after {
+  background: linear-gradient(90deg, #000 0%, rgb(0 0 0 / .86) 30%, rgb(0 0 0 / .3) 54%, rgb(0 0 0 / .1) 100%), linear-gradient(0deg, rgb(0 0 0 / .6), transparent 30%);
+}
+/* Mirrored on wide screens (the transform flips the scrim too: its dark edge lands on the right,
+   under the copy), so the raised phone glows just beside the recreated SOS screen. */
+.pitch-photo-sos img { object-position: 100% 50%; }
+.pitch-photo-sos::after {
+  background: linear-gradient(90deg, #000 0%, rgb(0 0 0 / .92) 43%, rgb(0 0 0 / .42) 52%, rgb(0 0 0 / .1) 100%), linear-gradient(0deg, rgb(0 0 0 / .6), transparent 30%);
+}
+.pitch-photo-organizers img { object-position: 50% 40%; }
+.pitch-photo-organizers::after {
+  background: linear-gradient(180deg, #000 0%, rgb(0 0 0 / .82) 25%, rgb(0 0 0 / .35) 55%, rgb(0 0 0 / .6) 100%);
+}
 .pitch-visual { z-index: 1; }
 .pitch-visual canvas { width: 100%; height: 100%; display: block; }
 .pitch-copy-stack { z-index: 4; }
@@ -157,7 +187,7 @@
   margin: clamp(10px, 1.8vh, 18px) 0 0;
   padding-left: 12px;
   border-left: 1px solid #3a3a3c;
-  color: #98989d;
+  color: #a1a1a6;
   font-size: clamp(13px, min(1vw, 1.8vh), 15px);
   line-height: 1.45;
   text-wrap: pretty;
@@ -330,9 +360,9 @@
   box-shadow: 0 0 0 100vmax rgb(0 0 0 / .42), 0 0 24px rgb(79 215 135 / .25);
   transition: opacity .45s var(--spring);
 }
-/* Measured on the capture (1600x1000): banner y 56-120, pin centre 999,376, Send help 1449,68 135x40. */
+/* Measured on the capture (1600x1000): banner y 56-120, pin centre 655,529, Send help 1449,68 135x40. */
 .pitch-console-frame-0 { left: .4%; top: 5.4%; width: 99.2%; height: 6.8%; }
-.pitch-console-frame-1 { left: 59.3%; top: 32.8%; width: 6.25%; height: 9.6%; border-radius: 50%; }
+.pitch-console-frame-1 { left: 37.8%; top: 48.1%; width: 6.25%; height: 9.6%; border-radius: 50%; }
 .pitch-console-frame-2 { left: 90.2%; top: 6.2%; width: 9.2%; height: 5.2%; border-radius: 999px; }
 .pitch-console figcaption { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .pitch-console-focus { display: flex; gap: clamp(10px, 1.6vw, 26px); color: #6e6e73; }
@@ -430,6 +460,15 @@
   .pitch-copy[data-id="sos"] .pitch-try-link { display: none; }
   .pitch-nav-cta { height: 32px !important; padding: 0 14px !important; font-size: 13px !important; }
   .pitch-film-frame { left: 43%; }
+  .pitch-photo::after, .pitch-photo-sos::after, .pitch-photo-messages::after, .pitch-photo-organizers::after, .pitch-photo-film::after {
+    background: linear-gradient(180deg, #000 0%, rgb(0 0 0 / .9) 26%, rgb(0 0 0 / .5) 52%, rgb(0 0 0 / .45) 80%, rgb(0 0 0 / .85) 100%);
+  }
+  .pitch-photo-film[data-scene="connected"]::after {
+    background: linear-gradient(180deg, rgb(0 0 0 / .7) 0%, rgb(0 0 0 / .88) 30%, rgb(0 0 0 / .8) 70%, rgb(0 0 0 / .6) 100%);
+  }
+  .pitch-photo-film img { object-position: 50% 100%; }
+  .pitch-photo-sos img { object-position: 50% 60%; }
+  .pitch-photo-messages img { object-position: 48% 50%; }
   .pitch-film:after { background: linear-gradient(180deg, #000b 8%, #000a 40%, transparent 63%, #000 100%); }
 
   .pitch-copy, .pitch-copy-hero, .pitch-copy-left, .pitch-copy-right {
@@ -568,6 +607,13 @@
 .pitch-v2[data-reduced="true"] .pitch-cta:hover { transform: none; }
 .pitch-v2[data-reduced="true"] .pitch-try-link { margin-left: 0; }
 .pitch-v2[data-reduced="true"] .pitch-final .pitch-try-link { align-self: flex-start; }
+/* The film's poster, still, behind the install moment: no motion, same picture. */
+.pitch-v2[data-reduced="true"] .pitch-copy[data-id="connected"] {
+  margin-top: 32px; margin-bottom: 64px; border-radius: 28px; overflow: hidden;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / .92) 0%, rgb(0 0 0 / .8) 55%, rgb(0 0 0 / .55) 100%),
+    url(/pitch/v3/crowd-mesh-loop-poster.webp) 60% 70% / cover no-repeat;
+}
 /* Shown only when the juror paused motion themselves: one tap brings it back. */
 .pitch-paused {
   position: relative;
@@ -615,6 +661,22 @@
 .pitch-button:hover { background: var(--fill); }
 .pitch-button-primary { background: var(--ink); color: var(--paper) !important; border-color: var(--ink); }
 .pitch-button-primary:hover { background: #fff; }
+.pitch-access-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 32px 0 0; }
+.pitch-access-actions .pitch-cta { width: 290px; max-width: 100%; }
+.pitch-access-steps { margin: 36px 0 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 12px; max-width: 600px; }
+.pitch-access-steps li { counter-increment: step; position: relative; padding-left: 38px; font-size: 16px; line-height: 1.5; color: #c7c7cc; }
+.pitch-access-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border: 1px solid #3a3a3c; border-radius: 999px; display: grid; place-items: center; font-family: var(--mono); font-size: 11.5px; color: var(--mute); }
+.pitch-access-steps strong { color: var(--ink); font-weight: 600; }
+.pitch-access .pitch-access-links { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 36px; font-size: 15px; }
+.pitch-access-links a { color: var(--ink); }
+.pitch-access-links svg { display: inline; margin-left: 6px; vertical-align: -2px; }
+.pitch-access-links a:hover { color: var(--signal); }
+@media (max-width: 649px) {
+  .pitch-access { padding: 28px 22px; }
+  .pitch-access-content { padding: 48px 0; }
+  .pitch-access p { font-size: 16px; }
+  .pitch-access-actions .pitch-cta { width: 100%; }
+}
 
 /* A soft pool of black behind centred copy, so links and dots never cut through words. */
 .pitch-copy-center::before, .pitch-copy-top::before {

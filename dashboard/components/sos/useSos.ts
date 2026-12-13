@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { isActive as activeOf, type SosCategory, type SosDashboardSnapshot, type SosIncident } from "@/lib/sos/types";
 import { alertTone, audioContext, chime, soundRunning } from "@/lib/sound";
 
-// Hackathon demo: the phone named admin123 posts every SOS it gets over the Bluetooth mesh to
+// Hackathon demo: the phone named Festival HQ posts every SOS it gets over the Bluetooth mesh to
 // this public ntfy topic (same as SosDemo.TOPIC in the app). The dashboard listens to it
 // straight from the browser, so it needs no keys and works even without the local SOS server.
 export const MESH_TOPIC = "airping-hackstage-demo-k7q2";
@@ -69,7 +69,7 @@ export function useSos() {
     let retry: ReturnType<typeof setTimeout>;
     let probing = false;
 
-    // Two sources: the local SOS server (if it runs) and the mesh alerts from admin123.
+    // Two sources: the local SOS server (if it runs) and the mesh alerts from Festival HQ.
     let server: SosIncident[] = [];
     let serverReady = false;
     let meshPrimed = false;
