@@ -3,11 +3,11 @@
 // SOS are open, the real time), then the crowd simulator, grouped and labelled as simulated.
 // On a phone the simulator folds into a "⋯" sheet.
 
-import { Bell, BellOff, Moon, MoreHorizontal, Pause, Play, Sun } from "lucide-react";
+import { Bell, BellOff, Moon, MoreHorizontal, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { clockTime, useNow } from "@/lib/useNow";
 import type { Theme } from "@/lib/useTheme";
-import { SPEEDS, type SimSpeed } from "@/lib/useFestivalSimulation";
+import type { SimSpeed } from "@/lib/useFestivalSimulation";
 import SimulatedBadge from "./SimulatedBadge";
 
 interface Props {
@@ -125,27 +125,7 @@ function SimSheet(props: Props) {
         <span className="flex gap-0.5 rounded-[10px] bg-fill p-0.5">
           <Segment on={props.showHeat} onClick={props.onHeat} title="Heatmap (H)">Heatmap</Segment>
           <Segment on={props.showPeople} onClick={props.onPeople} title="People (P)">People</Segment>
-      <Segment on={props.showMesh} onClick={props.onMesh} title="Mesh traffic (M)">Mesh</Segment>
           <Segment on={props.showMesh} onClick={props.onMesh} title="Mesh traffic (M)">Mesh</Segment>
-        </span>
-      </div>
-      <div className={row}>
-        <span className="text-[13px] text-mute">Simulation</span>
-        <span className="flex items-center gap-0.5 rounded-[10px] bg-fill p-0.5">
-          <button
-            type="button"
-            onClick={props.onToggle}
-            aria-label={props.running ? "Pause simulation" : "Resume simulation"}
-            title={`${props.running ? "Pause" : "Resume"} (Space)`}
-            className="press flex h-8 w-9 items-center justify-center rounded-[8px] text-ink"
-          >
-            {props.running ? <Pause className="h-3.5 w-3.5" aria-hidden /> : <Play className="h-3.5 w-3.5" aria-hidden />}
-          </button>
-          {SPEEDS.map((s) => (
-            <Segment key={s} on={props.speed === s} onClick={() => props.onSpeed(s)} title={`${s}x speed (${s})`}>
-              {s}x
-            </Segment>
-          ))}
         </span>
       </div>
     </div>
@@ -170,21 +150,6 @@ function SimControls(props: Props) {
       <Segment on={props.showHeat} onClick={props.onHeat} title="Heatmap (H)">Heatmap</Segment>
       <Segment on={props.showPeople} onClick={props.onPeople} title="People (P)">People</Segment>
       <Segment on={props.showMesh} onClick={props.onMesh} title="Mesh traffic (M)">Mesh</Segment>
-      <span className="mx-0.5 h-5 w-px bg-line" aria-hidden />
-      <button
-        type="button"
-        onClick={props.onToggle}
-        aria-label={props.running ? "Pause simulation" : "Resume simulation"}
-        title={`${props.running ? "Pause" : "Resume"} (Space)`}
-        className="press flex h-8 w-8 items-center justify-center rounded-[8px] text-ink"
-      >
-        {props.running ? <Pause className="h-3.5 w-3.5" aria-hidden /> : <Play className="h-3.5 w-3.5" aria-hidden />}
-      </button>
-      {SPEEDS.map((s) => (
-        <Segment key={s} on={props.speed === s} onClick={() => props.onSpeed(s)} title={`${s}x speed (${s})`}>
-          {s}x
-        </Segment>
-      ))}
     </div>
   );
 }
@@ -258,15 +223,12 @@ export default function Header(props: Props) {
         <span className="lg:hidden">
           <Relay relay={props.relay} lastEventAt={props.lastEventAt} topic={props.topic} now={now} compact />
         </span>
-        <span className="font-mono text-[15px] font-medium tabular-nums lg:text-[17px]" title="Local time" data-testid="clock">
-          {now ? clockTime(now) : "--:--:--"}
-        </span>
         <span className="max-lg:hidden">{themeButton}</span>
         <div ref={sheetRef} className="relative min-[1360px]:hidden">
           <button
             type="button"
             onClick={() => setSheet((v) => !v)}
-            aria-label="Simulation and display options"
+            aria-label="Map and display options"
             aria-expanded={sheet}
             className="press -mr-2 flex h-11 w-11 items-center justify-center rounded-full text-ink"
           >

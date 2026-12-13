@@ -201,7 +201,7 @@ export default function FestivalMap(props: Props) {
             <div className={`flex items-center gap-2 ${props.showHeat ? "mt-2 border-t border-line pt-2 max-sm:mt-1.5 max-sm:pt-1.5" : ""}`}>
               <span className="mesh-swatch" aria-hidden><i /><i /><i /></span>
               <span className="text-mute">
-                <span className="font-mono tabular-nums text-ink">{rate.toLocaleString("en-US")}</span> hops/min · simulated
+                <span className="font-mono tabular-nums text-ink">{rate.toLocaleString("en-US")}</span> hops/min
               </span>
             </div>
           )}

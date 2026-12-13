@@ -17,7 +17,7 @@ import { formatTime } from "@/lib/night";
 import { planResponse, type ResponsePlan } from "@/lib/response";
 import { isActive, stageOf } from "@/lib/sos/types";
 import { useAlertSpots } from "@/lib/useAlertSpots";
-import { SPEEDS, useFestivalSimulation, type SimSpeed } from "@/lib/useFestivalSimulation";
+import { useFestivalSimulation } from "@/lib/useFestivalSimulation";
 import { useTheme } from "@/lib/useTheme";
 import type { ZoneId } from "@/lib/zonesConfig";
 
@@ -125,19 +125,14 @@ export default function DashboardPage() {
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
       const key = event.key.toLowerCase();
-      if (key === " ") {
-        if (event.target instanceof HTMLButtonElement) return; // Space already presses the button
-        event.preventDefault();
-        setRunning((r) => !r);
-      } else if (key === "h") setShowHeat((v) => !v);
+      if (key === "h") setShowHeat((v) => !v);
       else if (key === "p") setShowPeople((v) => !v);
       else if (key === "m") setShowMesh((v) => !v);
       else if (key === "t") toggleTheme();
       else if (key === "f") {
         setSelectedId(null);
         window.dispatchEvent(new Event(FIT_EVENT));
-      } else if (SPEEDS.includes(Number(key) as SimSpeed)) setSpeed(Number(key) as SimSpeed);
-      else if (key === "escape") {
+      } else if (key === "escape") {
         if (selectedSosId) setSelectedSosId(null);
         else setSelectedId(null);
       }
