@@ -322,7 +322,8 @@ function Console({ sim, now, muted, onMute, onAct, onClear, id }: {
 }
 
 const COACH = {
-  idle: "Press and hold SOS for 2 seconds · or Tab to it and press Enter",
+  // The keyboard route is only offered where there is a keyboard (see .try-kbd in try.css).
+  idle: <>Press and hold SOS for 2 seconds<span className="try-kbd"> · or Tab to it and press Enter</span></>,
   holding: "Keep holding…",
   hopping: "Hopping phone to phone…",
   console: "On the console. Press Send help",

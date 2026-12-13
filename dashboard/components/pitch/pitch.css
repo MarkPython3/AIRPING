@@ -491,6 +491,8 @@
   .pitch-photo-messages img, .pitch-photo-messages video { object-position: 48% 50%; }
   .pitch-film:after { background: linear-gradient(180deg, #000b 8%, #000a 40%, transparent 63%, #000 100%); }
 
+  /* The canvas fills the phone screen; the footer sits on black so the mesh never runs through it. */
+  .pitch-footer { background: linear-gradient(180deg, rgb(0 0 0 / .55), #000 60%); box-shadow: 0 -18px 18px -6px rgb(0 0 0 / .6); }
   .pitch-copy, .pitch-copy-hero, .pitch-copy-left, .pitch-copy-right {
     left: var(--gutter); right: 30px; top: calc(var(--header-height) + 4.5vh); max-width: none;
   }

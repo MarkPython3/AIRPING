@@ -554,3 +554,5 @@ button.try-coach:focus-visible { outline: 2px solid var(--signal); outline-offse
 @media (prefers-reduced-motion: reduce) {
   .try-hold, .try .ph-hold { transition: none; }
 }
+
+@media (pointer: coarse) { .try-kbd { display: none; } }
