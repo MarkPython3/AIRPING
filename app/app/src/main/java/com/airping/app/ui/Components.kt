@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.airping.app.ui.theme.Air
 import java.time.Instant
+import kotlin.math.cos
+import kotlin.math.sin
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -160,10 +162,21 @@ internal fun SignalDot(on: Boolean = true, size: Dp = 6.dp) {
     Box(Modifier.size(size).background(color, CircleShape))
 }
 
-/** Hairline rings around a point. While scanning, one ring breathes outward in green. */
+/**
+ * Hairline rings around a point. While scanning, one ring breathes outward in green.
+ * [peers] connected phones sit on the middle ring as small ink points, each easing in as it joins.
+ */
 @Composable
-internal fun Radar(active: Boolean, modifier: Modifier = Modifier) {
+internal fun Radar(active: Boolean, modifier: Modifier = Modifier, peers: Int = 0) {
     val air = Air.colors
+    val shownPeers = peers.coerceIn(0, 6)
+    val dots = (0 until 6).map { i ->
+        animateFloatAsState(
+            if (i < shownPeers) 1f else 0f,
+            spring(dampingRatio = 1f, stiffness = Spring.StiffnessLow),
+            label = "radar-peer-$i"
+        )
+    }
     val pulse = rememberInfiniteTransition(label = "radar")
     val t by pulse.animateFloat(
         0f, 1f,
@@ -182,6 +195,19 @@ internal fun Radar(active: Boolean, modifier: Modifier = Modifier) {
             val e = 1f - (1f - t) * (1f - t)
             drawCircle(air.signal.copy(alpha = (1f - t) * 0.9f * presence), r * (0.12f + 0.86f * e), style = Stroke(1.dp.toPx()))
         }
+        dots.forEachIndexed { i, dot ->
+            val p = dot.value
+            if (p > 0f) {
+                // Golden-angle spacing keeps any count evenly spread without a layout pass.
+                val a = Math.toRadians(-90.0 + i * 137.5)
+                val pr = r * 0.66f
+                drawCircle(
+                    air.ink.copy(alpha = p),
+                    2.5.dp.toPx() * (0.4f + 0.6f * p),
+                    Offset(center.x + pr * cos(a).toFloat(), center.y + pr * sin(a).toFloat())
+                )
+            }
+        }
         drawCircle(if (active) air.signal else air.faint, r * 0.07f)
     }
 }
@@ -190,6 +216,7 @@ internal fun Radar(active: Boolean, modifier: Modifier = Modifier) {
 @Composable
 internal fun AirPingMark(modifier: Modifier = Modifier, live: Boolean = true) {
     val air = Air.colors
+    val dot by animateColorAsState(if (live) air.signal else air.ink, tween(600), label = "mark-dot")
     Canvas(modifier) {
         val s = size.minDimension
         val stroke = Stroke(s * 0.075f, cap = StrokeCap.Round)
@@ -197,7 +224,7 @@ internal fun AirPingMark(modifier: Modifier = Modifier, live: Boolean = true) {
         // Outer and inner arcs, opening upward from the dot.
         drawArc(air.ink, 225f, 90f, false, Offset(cx - s * 0.46f, s * 0.12f), Size(s * 0.92f, s * 0.92f), style = stroke)
         drawArc(air.ink, 225f, 90f, false, Offset(cx - s * 0.27f, s * 0.36f), Size(s * 0.54f, s * 0.54f), style = stroke)
-        drawCircle(if (live) air.signal else air.ink, s * 0.08f, Offset(cx, s * 0.80f))
+        drawCircle(dot, s * 0.08f, Offset(cx, s * 0.80f))
     }
 }
 

@@ -2,11 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { isActive as activeOf, type SosCategory, type SosDashboardSnapshot, type SosIncident } from "@/lib/sos/types";
+import { alertTone, audioContext, chime, soundRunning } from "@/lib/sound";
 
 // Hackathon demo: the phone named admin123 posts every SOS it gets over the Bluetooth mesh to
 // this public ntfy topic (same as SosDemo.TOPIC in the app). The dashboard listens to it
 // straight from the browser, so it needs no keys and works even without the local SOS server.
-const MESH_TOPIC = "airping-hackstage-demo-k7q2";
+export const MESH_TOPIC = "airping-hackstage-demo-k7q2";
+const SOUND_KEY = "airping-sound";
+/** How long the relay stream may be down before the header says so (ntfy reconnects by itself). */
+const RELAY_GRACE_MS = 4000;
 const MESH_LIFETIME = 60 * 60_000;
 
 type MeshEvent =
@@ -26,13 +30,14 @@ function postMesh(event: MeshEvent) {
 const meshCategory = (label: string): SosCategory =>
   (["MEDICAL", "SECURITY", "OTHER"] as const).find((c) => c === label.toUpperCase()) ?? "UNSPECIFIED";
 
-function meshIncident(event: Extract<MeshEvent, { kind: "sos" }>): SosIncident {
+/** `heardAt`: when Festival HQ posted the alert to the relay (ntfy's own timestamp), so a reload keeps the real times. */
+function meshIncident(event: Extract<MeshEvent, { kind: "sos" }>, heardAt: number): SosIncident {
   const battery = Number.parseInt(event.battery, 10);
   return {
     version: 1, id: meshId(event.fromId, event.at), participantId: event.fromId,
     displayName: event.name, category: meshCategory(event.category), createdAt: event.at,
     expiresAt: event.at + MESH_LIFETIME, battery: Number.isFinite(battery) ? battery : undefined,
-    receivedAt: Date.now(), acknowledgedAt: null, resolvedAt: null, cancellationRequested: false,
+    receivedAt: Math.max(event.at, heardAt), acknowledgedAt: null, resolvedAt: null, cancellationRequested: false,
     cancellationRevision: 0, status: "BACKEND_RECEIVED", revision: 0, location: null,
   };
 }
@@ -44,10 +49,17 @@ export function useSos() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  /** The sound is playing-ready (the browser allowed it). */
   const [sound, setSound] = useState(false);
+  /** The organizer wants sound (on unless they turned it off). It starts on the first click anywhere. */
+  const [soundWanted, setSoundWanted] = useState(true);
+  /** The phones' relay: the ntfy stream that Festival HQ posts to. */
+  const [relay, setRelay] = useState<"connecting" | "live" | "offline">("connecting");
+  const [lastEventAt, setLastEventAt] = useState<number | null>(null);
+  /** An update this dashboard posted and is waiting to see come back from the relay. */
+  const [awaiting, setAwaiting] = useState<{ id: string; status: "IN_PROGRESS" | "RESOLVED" } | null>(null);
   /** The newest alert that arrived while the dashboard was open (not those already there on load). */
   const [arrival, setArrival] = useState<{ id: string; count: number } | null>(null);
-  const audio = useRef<AudioContext | null>(null);
   const known = useRef<Set<string> | null>(null);
   const mesh = useRef(new Map<string, SosIncident>());
 
@@ -96,18 +108,7 @@ export function useSos() {
         setNotice(fresh.length === 1 ? "New SOS alert" : `${fresh.length} new SOS alerts`);
         const newest = fresh.reduce((a, b) => (b.createdAt > a.createdAt ? b : a));
         setArrival((prior) => ({ id: newest.id, count: (prior?.count ?? 0) + 1 }));
-        const ctx = audio.current;
-        if (ctx?.state === "running") {
-          const tone = ctx.createOscillator();
-          const volume = ctx.createGain();
-          tone.frequency.value = 660;
-          volume.gain.setValueAtTime(0.13, ctx.currentTime);
-          volume.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
-          tone.connect(volume).connect(ctx.destination);
-          tone.start();
-          tone.stop(ctx.currentTime + 0.45);
-          tone.onended = () => { tone.disconnect(); volume.disconnect(); };
-        }
+        alertTone();
       }
       setIncidents((prior) => {
         const previous = new Map(prior.map((incident) => [incident.id, incident]));
@@ -149,9 +150,9 @@ export function useSos() {
       }
     }
 
-    function receiveMesh(event: MeshEvent) {
+    function receiveMesh(event: MeshEvent, heardAt: number) {
       if (event.kind === "sos") {
-        const incident = meshIncident(event);
+        const incident = meshIncident(event, heardAt);
         if (!mesh.current.has(incident.id)) mesh.current.set(incident.id, incident);
       } else if (event.kind === "stop") {
         // A stop ends that person's newest alert sent before it.
@@ -160,7 +161,7 @@ export function useSos() {
           .sort((a, b) => b.createdAt - a.createdAt)[0];
         if (!target) return;
         mesh.current.set(target.id, {
-          ...target, status: "CANCELLED", cancellationRequested: true, revision: target.revision + 1,
+          ...target, status: "CANCELLED", cancellationRequested: true, revision: target.revision + 1, stoppedAt: event.at,
         });
       } else if (event.kind === "update") {
         const target = mesh.current.get(meshId(event.fromId, event.alertAt));
@@ -170,6 +171,9 @@ export function useSos() {
           acknowledgedAt: target.acknowledgedAt ?? event.at,
           resolvedAt: event.status === "RESOLVED" ? event.at : target.resolvedAt,
         });
+        setAwaiting((wait) => (wait?.id === target.id && wait.status === event.status ? null : wait));
+        // Live progress (not the history replayed on load) gets a soft chime.
+        if (meshPrimed && target.status !== event.status) chime();
       } else if (event.kind === "clear") {
         for (const [id, item] of mesh.current) if (item.createdAt <= event.at) mesh.current.delete(id);
       } else return;
@@ -178,12 +182,16 @@ export function useSos() {
     }
 
     let meshStream: EventSource | undefined;
+    let relayDown: ReturnType<typeof setTimeout> | undefined;
     function connectMesh() {
       if (abort.signal.aborted) return;
       // since=1h replays recent alerts and the dashboard's own updates, so a reload keeps the state.
       meshStream = new EventSource(`https://ntfy.sh/${MESH_TOPIC}/sse?since=1h`);
       meshStream.onopen = () => {
         meshOpen = true;
+        clearTimeout(relayDown);
+        relayDown = undefined;
+        setRelay("live");
         setConnection("live");
         setTimeout(() => {
           meshPrimed = true;
@@ -193,7 +201,12 @@ export function useSos() {
       meshStream.onmessage = (message) => {
         try {
           const data = JSON.parse(message.data);
-          if (data.event === "message") receiveMesh(JSON.parse(data.message));
+          if (data.event !== "message") return;
+          // ntfy stamps every message (unix seconds) when Festival HQ posts it.
+          const heardAt = typeof data.time === "number" ? data.time * 1000 : Date.now();
+          const event = JSON.parse(data.message);
+          receiveMesh(event, heardAt);
+          if (typeof event?.kind === "string") setLastEventAt(heardAt);
         } catch {
           // not one of ours
         }
@@ -202,6 +215,10 @@ export function useSos() {
       meshStream.onerror = () => {
         meshOpen = false;
         if (!serverReady) setConnection("offline");
+        // Short drops are normal (ntfy closes idle streams); only report one that lasts.
+        relayDown ??= setTimeout(() => {
+          if (!meshOpen) setRelay("offline");
+        }, RELAY_GRACE_MS);
       };
     }
 
@@ -212,10 +229,52 @@ export function useSos() {
       stream?.close();
       meshStream?.close();
       clearTimeout(retry);
+      clearTimeout(relayDown);
     };
   }, []);
 
-  useEffect(() => () => { void audio.current?.close(); }, []);
+  // Sound is on by default, but browsers only allow it after a user gesture: the first click
+  // or key press anywhere arms it (unless the organizer turned it off).
+  useEffect(() => {
+    let wanted = true;
+    try {
+      wanted = localStorage.getItem(SOUND_KEY) !== "off";
+    } catch {
+      // private mode: keep the default
+    }
+    setSoundWanted(wanted);
+    if (!wanted) return;
+    const arm = () => {
+      try {
+        void audioContext().resume().then(() => setSound(soundRunning()));
+      } catch {
+        // no Web Audio: stay silent
+      }
+    };
+    window.addEventListener("pointerdown", arm, { once: true, capture: true });
+    window.addEventListener("keydown", arm, { once: true, capture: true });
+    return () => {
+      window.removeEventListener("pointerdown", arm, { capture: true });
+      window.removeEventListener("keydown", arm, { capture: true });
+    };
+  }, []);
+
+  // The echo is in: the alert reached the state this dashboard asked for (or closed meanwhile).
+  useEffect(() => {
+    if (!awaiting) return;
+    const target = incidents.find((item) => item.id === awaiting.id);
+    if (!target || target.status === awaiting.status || !activeOf(target)) setAwaiting(null);
+  }, [awaiting, incidents]);
+
+  // Forget an echo that never came back, so the buttons don't stay locked.
+  useEffect(() => {
+    if (!awaiting) return;
+    const stale = setTimeout(() => {
+      setAwaiting(null);
+      setError("Sent, but the relay has not echoed it back yet. Check the connection.");
+    }, 12_000);
+    return () => clearTimeout(stale);
+  }, [awaiting]);
 
 
   async function action(incident: SosIncident, action: string) {
@@ -223,6 +282,8 @@ export function useSos() {
       if (action !== "IN_PROGRESS" && action !== "RESOLVED") return;
       setBusy(true);
       setError("");
+      // Waiting from the click until the relay echoes the update back (cleared by the effect above).
+      setAwaiting({ id: incident.id, status: action });
       try {
         // The update comes back through the live feed and is applied there, on every dashboard.
         const response = await postMesh({
@@ -230,6 +291,7 @@ export function useSos() {
         });
         if (!response.ok) throw new Error();
       } catch {
+        setAwaiting(null);
         setError("Could not send the update. Check the internet connection.");
       } finally {
         setBusy(false);
@@ -270,16 +332,26 @@ export function useSos() {
   }
 
   async function toggleSound() {
+    const next = !(soundWanted && sound);
     try {
-      const ctx = audio.current ?? new AudioContext();
-      audio.current = ctx;
-      if (sound) await ctx.suspend();
-      else await ctx.resume();
+      localStorage.setItem(SOUND_KEY, next ? "on" : "off");
+    } catch {
+      // not remembered, still works
+    }
+    setSoundWanted(next);
+    try {
+      const ctx = audioContext();
+      if (next) await ctx.resume();
+      else await ctx.suspend();
       setSound(ctx.state === "running");
+      if (next) chime(); // so the organizer hears it works
     } catch {
       setError("The browser could not start the sound.");
     }
   }
 
-  return { incidents, counts, connection, error, notice, busy, sound, arrival, action, toggleSound, clearMesh };
+  return {
+    incidents, counts, connection, relay, lastEventAt, error, notice, busy, awaiting,
+    sound, soundWanted, arrival, action, toggleSound, clearMesh,
+  };
 }

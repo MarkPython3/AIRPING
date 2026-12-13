@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.airping.app.data.UserIdentity
 import com.airping.app.network.LinkPhase
@@ -21,6 +22,7 @@ import com.airping.app.network.NetworkState
 import com.airping.app.network.PermissionStatus
 import com.airping.app.network.RadioEnvironment
 import com.airping.app.network.RadioStatus
+import com.airping.app.relay.AirPingNotifications
 import com.airping.app.ui.theme.Air
 import com.airping.app.ui.theme.Mono
 
@@ -29,7 +31,8 @@ internal fun DiagnosticsScreen(
     identity: UserIdentity,
     state: NetworkState,
     permissions: List<PermissionStatus>,
-    radios: RadioEnvironment
+    radios: RadioEnvironment,
+    relaying: Boolean = false
 ) {
     val peers = state.links.filter { it.phase == LinkPhase.CONNECTED }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
@@ -45,9 +48,18 @@ internal fun DiagnosticsScreen(
 
         item {
             GroupTitle("Nearby Connections · P2P cluster")
+            // On: the relay service keeps this phone forwarding with the screen off.
+            Stat("Background relay", if (relaying) "on" else "only while open", live = relaying)
+            val alerts = AirPingNotifications.canPost(LocalContext.current)
+            // Alerts are posted by the relay service, so they need both the service and the permission.
+            Stat(
+                "Screen-off alerts",
+                when { !alerts -> "notifications off"; !relaying -> "off"; else -> "on" },
+                live = alerts && relaying
+            )
             Stat("Broadcasting", state.advertising.label, live = state.advertising == RadioStatus.ACTIVE, warn = state.advertising == RadioStatus.ERROR)
             Stat("Scanning", state.discovery.label, live = state.discovery == RadioStatus.ACTIVE, warn = state.discovery == RadioStatus.ERROR)
-            Stat("Verified peers", "${peers.size}", live = peers.isNotEmpty())
+            Stat("Connected peers", "${peers.size}", live = peers.isNotEmpty())
             Stat("Discovered endpoints", "${state.nearby.size}")
             Stat("Link slots", "${state.links.size} / ${state.linkLimit}")
             Stat("Cooling down", "${state.coolingCandidates}")

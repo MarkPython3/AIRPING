@@ -2,6 +2,19 @@ package com.airping.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.style.TextOverflow
+import com.airping.app.DemoSos
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -85,6 +98,7 @@ import com.airping.app.network.LinkPhase
 import com.airping.app.sos.SosCategory
 import com.airping.app.sos.SosDemo
 import com.airping.app.data.StoredMessage
+import com.airping.app.sos.HqStatus
 import com.airping.app.sos.SosState
 import com.airping.app.ui.theme.Air
 import com.airping.app.ui.theme.Mono
@@ -121,94 +135,50 @@ internal fun SosScreen(
         Modifier.fillMaxSize().testTag("sos-screen").verticalScroll(rememberScrollState())
             .padding(horizontal = Gutter).padding(bottom = 32.dp)
     ) {
+        if (organizer) {
+            PageTitle(SosDemo.ADMIN_NAME, "Relays SOS from the mesh to the dashboard.")
+            error?.let { Box(Modifier.padding(bottom = 12.dp)) { ErrorText(it) } }
+            OrganizerInbox(model, nearby)
+            return@Column
+        }
         PageTitle("Emergency SOS", "Ask the organizers for help, even with no signal.")
         error?.let { Box(Modifier.padding(bottom = 12.dp)) { ErrorText(it) } }
 
-        if (organizer) {
-            OrganizerInbox(model)
-            return@Column
-        }
-
-        val sos = active
-        if (sos != null) {
-            // ── SOS is on ────────────────────────────────────────────────────────────────
-            val trail by remember { model.history(SosDemo.ADMIN_ID, 10) }.collectAsState(emptyList())
-            val sent = trail.firstOrNull { it.outgoing && it.body.startsWith("SOS from") && it.timestamp >= sos.at - 5_000 }
-            val received = sent?.status == StoredMessage.DELIVERED
-            // Replies the dashboard sent back through Festival HQ.
-            val replies = trail.filter { !it.outgoing && it.timestamp >= sos.at - 5_000 }.map { it.body }
-            val resolved = SosDemo.RESOLVED in replies
-            val helping = resolved || SosDemo.HELP_ON_THE_WAY in replies
-            val step = when { resolved -> 3; helping -> 2; received -> 1; else -> 0 }
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                Radar(active = !resolved, modifier = Modifier.size(72.dp))
-                Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
-                    Text(
-                        when (step) { 3 -> "Resolved"; 2 -> "Help is coming"; else -> "SOS active" },
-                        style = MaterialTheme.typography.headlineMedium, color = air.ink
-                    )
-                    Text(
-                        when (step) {
-                            3 -> "The organizers closed your SOS."
-                            2 -> "Stay where you are if it's safe."
-                            1 -> "The organizers have it."
-                            else -> "Looking for a path to the organizers…"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (step >= 1) air.signal else air.mute
-                    )
-                }
-            }
-            GroupTitle("Progress")
-            listOf("Sent", "Organizers have it", "Help on the way", "Resolved").forEachIndexed { index, label ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Box(
-                        Modifier.size(10.dp).background(
-                            if (index <= step) air.signal else air.hairline, RoundedCornerShape(50)
-                        )
-                    )
-                    Text(
-                        label, style = MaterialTheme.typography.bodyLarge,
-                        color = if (index <= step) air.ink else air.faint, modifier = Modifier.weight(1f)
-                    )
-                    if (index == 0) Text(clockTime(sos.at), style = Mono, color = air.mute)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Stat("Type", sos.category.label)
-            Stat("Phones nearby", nearby.toString(), live = nearby > 0)
-            if (resolved) {
-                InkButton("Done", model::closeSos, Modifier.fillMaxWidth().padding(top = 24.dp))
+        // Holding SOS dissolves into the live timeline; stopping it eases back to the button.
+        AnimatedContent(
+            targetState = active,
+            contentKey = { it != null },
+            transitionSpec = {
+                val settle = spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
+                (fadeIn(tween(260, delayMillis = 120)) + scaleIn(settle, initialScale = 0.98f)) togetherWith
+                    (fadeOut(tween(240)) + scaleOut(settle, targetScale = if (targetState != null) 1.02f else 0.98f)) using
+                    SizeTransform(clip = false)
+            },
+            label = "sos-state"
+        ) { sos ->
+            if (sos != null) {
+                ActiveSos(model, sos, nearby)
             } else {
-                InkButton("Stop SOS", model::stopSos, Modifier.fillMaxWidth().padding(top = 24.dp))
-            }
-        } else {
-            // ── Ready ────────────────────────────────────────────────────────────────────
-            Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                HoldSosButton(enabled = hasName) { model.sendSos(category) }
-            }
-            Text(
-                "Delivery isn't guaranteed. If you can, call 112.",
-                style = MaterialTheme.typography.bodySmall,
-                color = air.mute,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
-            )
-            CategoryPills(category) { category = it }
-            Spacer(Modifier.height(24.dp))
-            Stat("Phones nearby", nearby.toString(), live = nearby > 0)
-            if (!hasName) Stat("Profile name", "missing", warn = true)
-            if (permissionsMissing) Stat("Nearby permissions", "missing", warn = true)
-            if (!hasName || permissionsMissing || nearby == 0) {
-                QuietButton("Open Nearby", openNearby, Modifier.padding(top = 8.dp))
+                Column {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                        HoldSosButton(enabled = hasName) { model.sendSos(category) }
+                    }
+                    Text(
+                        "Delivery isn't guaranteed. If you can, call 112.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = air.mute,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
+                    )
+                    CategoryPills(category) { category = it }
+                    Spacer(Modifier.height(24.dp))
+                    Stat("Phones nearby", nearby.toString(), live = nearby > 0)
+                    if (!hasName) Stat("Profile name", "missing", warn = true)
+                    if (permissionsMissing) Stat("Nearby permissions", "missing", warn = true)
+                    if (!hasName || permissionsMissing || nearby == 0) {
+                        QuietButton("Open Nearby", openNearby, Modifier.padding(top = 8.dp))
+                    }
+                }
             }
         }
 
@@ -221,65 +191,245 @@ internal fun SosScreen(
     }
 }
 
+/** The live SOS: reads its progress from the chat trail with Festival HQ, buzzes on each new step. */
+@Composable
+private fun ActiveSos(model: AirPingViewModel, sos: DemoSos, nearby: Int) {
+    val trail by remember { model.history(SosDemo.ADMIN_ID, 10) }.collectAsState<List<StoredMessage>, List<StoredMessage>?>(null)
+    val progress = trail?.let { demoProgress(it, sos.at) }
+    val haptics = LocalHapticFeedback.current
+    // Only steps that land while this screen watches count as news: the first load is not.
+    var seen by remember(sos.at) { mutableStateOf<Int?>(null) }
+    var reachedAt by remember(sos.at) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(progress?.step) {
+        val step = progress?.step ?: return@LaunchedEffect
+        val before = seen
+        seen = step
+        if (before != null && step > before) {
+            if (before < 1) reachedAt = System.currentTimeMillis()
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        }
+    }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(sos.at) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    SosActiveContent(
+        sos = sos,
+        progress = progress ?: DemoProgress(0, null, null, null),
+        reachedAt = reachedAt,
+        nearby = nearby,
+        now = now,
+        stop = model::stopSos,
+        done = model::closeSos
+    )
+}
+
+@Composable
+internal fun SosActiveContent(
+    sos: DemoSos,
+    progress: DemoProgress,
+    reachedAt: Long?,
+    nearby: Int,
+    now: Long,
+    stop: () -> Unit,
+    done: () -> Unit
+) {
+    val air = Air.colors
+    val step = progress.step
+    val resolved = step == 3
+    Column {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            Radar(active = !resolved, modifier = Modifier.size(72.dp), peers = if (resolved) 0 else nearby)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                    Text(
+                        when (step) { 3 -> "Resolved"; 2 -> "Help is coming"; else -> "SOS active" },
+                        style = MaterialTheme.typography.headlineMedium, color = air.ink
+                    )
+                    Text(
+                        when (step) {
+                            3 -> "The organizers closed your SOS."
+                            2 -> "Stay where you are if it's safe."
+                            1 -> "The organizers have it."
+                            else -> "Looking for a path to the organizers…"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (step in 1..2) air.signal else air.mute
+                    )
+                }
+                Text(
+                    progress.resolvedAt?.let { "Closed after ${elapsed(it - sos.at)}" }
+                        ?: "${elapsed(now - sos.at)} since SOS",
+                    style = Mono,
+                    color = air.faint
+                )
+            }
+        }
+        GroupTitle("Progress")
+        DemoSosTimeline(progress, reachedAt, Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(16.dp))
+        Stat("Type", sos.category.label)
+        Stat("Phones nearby", nearby.toString(), live = nearby > 0)
+        if (resolved) {
+            InkButton("Done", done, Modifier.fillMaxWidth().padding(top = 24.dp))
+        } else {
+            InkButton("Stop SOS", stop, Modifier.fillMaxWidth().padding(top = 24.dp))
+        }
+    }
+}
+
 /** The organizer phone (Festival HQ): every SOS that reached it, and whether it's on the dashboard. */
 @Composable
-private fun OrganizerInbox(model: AirPingViewModel) {
-    val air = Air.colors
+private fun OrganizerInbox(model: AirPingViewModel, nearby: Int) {
     val inbox by model.organizerInbox.collectAsState()
     val posted by model.posted.collectAsState()
-    val network by model.network.state.collectAsState()
-    val nearby = network.links.count { it.phase == LinkPhase.CONNECTED }
+    val status by model.hqStatus.collectAsState()
+    OrganizerInboxContent(inbox, posted, nearby, status)
+}
+
+/** One row per person, newest first: their latest message says whether they still need help. */
+internal fun organizerPeople(inbox: List<StoredMessage>) = inbox.groupBy { it.peerId }.values.map { it.first() }
+
+@Composable
+internal fun OrganizerInboxContent(
+    inbox: List<StoredMessage>,
+    posted: Set<String>,
+    nearby: Int,
+    status: Map<String, String> = emptyMap()
+) {
+    val air = Air.colors
+    val people = organizerPeople(inbox)
+    val needHelp = people.count { HqStatus.needsHelp(it, status) }
+    val pending = inbox.count { "${it.peerId}/${it.id}" !in posted }
+    val haptics = LocalHapticFeedback.current
+
+    // A new alert gets a green flash on its row and a buzz. The first load on entry does not.
+    val newest = inbox.firstOrNull { it.body.startsWith("SOS from") }
+    val newestKey = newest?.let { "${it.peerId}/${it.id}" }
+    val enteredAt = remember { System.currentTimeMillis() }
+    var seen by remember { mutableStateOf<String?>(null) }
+    val flash = remember { Animatable(0f) }
+    LaunchedEffect(newestKey) {
+        val before = seen
+        seen = newestKey
+        if (newestKey == null || newestKey == before || System.currentTimeMillis() - enteredAt < 1_000) return@LaunchedEffect
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        flash.snapTo(1f)
+        flash.animateTo(0f, tween(1400, easing = LinearEasing))
+    }
+
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 16.dp),
+        Modifier.fillMaxWidth().padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        Radar(active = true, modifier = Modifier.size(72.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Organizer", style = MaterialTheme.typography.headlineMedium, color = air.ink)
+        Radar(active = nearby > 0, modifier = Modifier.size(72.dp), peers = nearby)
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(
-                "SOS from nearby phones goes straight to the dashboard.",
+                if (needHelp > 0) "$needHelp need${if (needHelp == 1) "s" else ""} help" else "Listening for SOS",
+                style = MaterialTheme.typography.headlineSmall,
+                color = air.ink
+            )
+            Text(
+                when (nearby) {
+                    0 -> "No phones connected yet."
+                    1 -> "On the mesh with 1 phone."
+                    else -> "On the mesh with $nearby phones."
+                },
                 style = MaterialTheme.typography.bodyMedium,
-                color = air.mute
+                color = if (nearby > 0) air.signal else air.mute
             )
         }
     }
-    // One row per person: their latest message says whether they still need help.
-    val people = inbox.groupBy { it.peerId }.values.map { it.first() }
-    val needHelp = people.count { it.body.startsWith("SOS from") }
     Stat("Phones nearby", nearby.toString(), live = nearby > 0)
     Stat("Need help now", needHelp.toString(), live = needHelp > 0)
+    Stat(
+        "Dashboard",
+        when {
+            pending > 0 -> "Posting · $pending"
+            inbox.isEmpty() -> "Waiting"
+            else -> "Up to date"
+        },
+        live = pending == 0 && inbox.isNotEmpty()
+    )
+
     GroupTitle("People")
     if (people.isEmpty()) {
-        Text("Nothing yet.", style = MaterialTheme.typography.bodyMedium, color = air.mute)
+        Column(
+            Modifier.fillMaxWidth().hairlineTop().padding(top = 40.dp, bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AirPingMark(Modifier.size(36.dp), live = false)
+            Spacer(Modifier.height(6.dp))
+            Text("Waiting for SOS", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Phones that hold SOS reach this phone over the mesh.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = air.mute,
+                textAlign = TextAlign.Center
+            )
+        }
     }
     people.forEach { latest ->
-        val active = latest.body.startsWith("SOS from")
+        // Still asking for help: their latest message is an alert the dashboard hasn't closed.
+        val active = HqStatus.needsHelp(latest, status)
+        val answer = if (latest.body.startsWith("SOS from")) status[HqStatus.keyOf(latest)] else null
         val lastAlert = inbox.firstOrNull { it.peerId == latest.peerId && it.body.startsWith("SOS from") }
         val onDashboard = "${latest.peerId}/${latest.id}" in posted
         val name = lastAlert?.body?.removePrefix("SOS from ")?.substringBefore(" · ")
             ?: latest.body.removePrefix("SOS stopped by ")
+        val isNewest = lastAlert != null && lastAlert.peerId == newest?.peerId && lastAlert.id == newest.id
+        val ring = when {
+            isNewest && flash.value > 0f -> lerp(air.signal.copy(alpha = 0.45f), air.signal, flash.value)
+            active -> air.signal.copy(alpha = 0.45f)
+            else -> air.hairline
+        }
         Row(
-            Modifier.fillMaxWidth().hairlineBottom().padding(vertical = 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = 72.dp).hairlineBottom().padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.bodyLarge, color = if (active) air.ink else air.mute)
+            Monogram(name, size = 44.dp, ring = ring)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    (lastAlert?.body?.substringAfter(" · ") ?: "") + "  ·  " + clockTime(latest.timestamp),
-                    style = Mono, color = air.mute
+                    name, style = MaterialTheme.typography.titleMedium,
+                    color = if (active) air.ink else air.mute,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
+                lastAlert?.body?.substringAfter(" · ")?.let { details ->
+                    Text(
+                        details.replace(" · ", "  ·  "),
+                        style = MaterialTheme.typography.bodySmall, color = if (active) air.mute else air.faint,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            Text(
-                when {
-                    !onDashboard -> "sending…"
-                    active -> "needs help"
-                    else -> "stopped"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = if (active && onDashboard) air.signal else air.mute
-            )
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    when {
+                        !onDashboard -> Text("Posting…", style = MaterialTheme.typography.labelMedium, color = air.mute)
+                        answer == SosDemo.RESOLVED_STATUS ->
+                            Text("Resolved", style = MaterialTheme.typography.labelMedium, color = air.faint)
+                        active -> {
+                            SignalDot()
+                            Text(
+                                if (answer == SosDemo.IN_PROGRESS) "Help sent" else "On dashboard",
+                                style = MaterialTheme.typography.labelMedium, color = air.ink
+                            )
+                        }
+                        else -> Text("Stopped", style = MaterialTheme.typography.labelMedium, color = air.faint)
+                    }
+                }
+                Text(clockTime(latest.timestamp), style = Mono, color = air.faint)
+            }
         }
     }
 }
@@ -433,8 +583,16 @@ internal fun HoldSosButton(enabled: Boolean, activate: () -> Unit) {
     var accessible by rememberSaveable { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
+    // The moment it sends: one green ring breathes out past the button. Drawing only, in this
+    // composable's own scope, so it can never hold up the gesture or the send.
+    val bloom = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
     val action by rememberUpdatedState {
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        scope.launch {
+            bloom.snapTo(0f)
+            bloom.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+        }
         activate()
     }
     LaunchedEffect(accessible) {
@@ -506,6 +664,10 @@ internal fun HoldSosButton(enabled: Boolean, activate: () -> Unit) {
                 val c = Offset(size.width / 2, size.height / 2)
                 val hair = 1.dp.toPx()
                 val arc = 3.dp.toPx()
+                val b = bloom.value
+                if (b > 0f && b < 1f) {
+                    drawCircle(air.signal.copy(alpha = 1f - b), r * (1f + 0.22f * b), c, style = Stroke(2.5.dp.toPx() * (1f - b) + hair))
+                }
                 // Outer hairline and the inner ring that reads as "press here".
                 drawCircle(air.hairline, r - hair, c, style = Stroke(hair))
                 drawCircle(if (enabled) air.ink.copy(alpha = 0.9f) else air.hairline, r - 14.dp.toPx(), c, style = Stroke(1.5.dp.toPx()))

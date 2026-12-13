@@ -1,13 +1,75 @@
-export const scenes = [
-  { id: "signal", label: "The problem", time: "20s", eyebrow: "Off-grid communication", title: "Thousands of people.\nZero signal.", body: "The music gets louder. The network goes quiet. And the people you came with disappear into the crowd.", note: "" },
-  { id: "network", label: "The network", time: "20s", eyebrow: "The mesh", title: "The crowd becomes the network.", body: "Nearby phones pass the message along. When a link drops, another nearby device can relay it.", note: "Delivery depends on the peers within reach." },
-  { id: "messages", label: "Private messages", time: "15s", eyebrow: "Offline messaging", title: "Your messages\nfind a way.", body: "A message hops between nearby phones. When it arrives, a receipt can make the journey back.", note: "Real Android screens with a staged conversation." },
-  { id: "groups", label: "Group chats", time: "15s", eyebrow: "Group chat concept", title: "Different stages. Same conversation.", body: "One message reaches the crew wherever their phones can find a path through the crowd.", note: "Group chat is planned." },
-  { id: "compass", label: "Find my friend", time: "15s", eyebrow: "Compass concept", title: "Find your people.", body: "A compass could point toward a friend using coordinates shared over the mesh.", note: "Location exchange is a separate prototype. It requires permission and a usable fix." },
-  { id: "meeting", label: "Meeting points", time: "15s", eyebrow: "Meeting point concept", title: "Meet smarter.", body: "Start at the midpoint. If it’s crowded, show the group a quieter place to regroup.", note: "Staged example. AIRPING has no meeting point recommendation algorithm yet." },
-  { id: "sos", label: "Emergency SOS", time: "15s", eyebrow: "Emergency SOS", title: "When every\nsecond matters.", body: "The encrypted SOS path gives requests priority and can carry an organizer’s acknowledgement back.", note: "The Android screen uses a separate demo flow. SOS shares no location. Delivery is uncertain. Use emergency services when available." },
-  { id: "organizers", label: "Organizer dashboard", time: "15s", eyebrow: "", title: "See the crowd. Make the call.", body: "Watch crowd density, check busy zones, and respond to incidents.", note: "" },
-  { id: "connected", label: "AIRPING", time: "5s", eyebrow: "", title: "No signal.\nStill connected.", body: "The crowd becomes the network.", note: "" },
-] as const;
+// The pitch, scene by scene. Visuals and layout are chosen by `id` and `layout`, never by
+// position, so scenes can be reordered without the wrong picture landing behind the words.
+//
+// status: "real"    = built and shown working on two Android phones (chip: "Live demo")
+//         "concept" = roadmap, not built (chip: "Concept")
+//         null      = framing, no chip
+// Every number is checkable in code: 4 hops (MeshCodec.DEFAULT_HOPS), the 2 s hold and the
+// four SOS steps (SosProgress.kt). No market statistics are invented.
+export type SceneStatus = "real" | "concept" | null;
+export type SceneLayout = "hero" | "center" | "left" | "right" | "top" | "final";
+export type SceneId = "signal" | "network" | "messages" | "sos" | "organizers" | "help" | "next" | "why" | "connected";
+
+export type Scene = {
+  id: SceneId;
+  label: string;
+  time: string;
+  status: SceneStatus;
+  layout: SceneLayout;
+  eyebrow: string;
+  title: string;
+  body: string;
+  note: string;
+};
+
+export const scenes: readonly Scene[] = [
+  { id: "signal", label: "The problem", time: "15s", status: null, layout: "hero",
+    eyebrow: "Festival connectivity",
+    title: "A field full of phones.\nNot one bar.",
+    body: "At peak crowd the network chokes. Messages stall, friends vanish, and the one call that matters can’t get out.",
+    note: "" },
+  { id: "network", label: "The mesh", time: "15s", status: "real", layout: "center",
+    eyebrow: "The insight",
+    title: "Every phone is a relay.",
+    body: "AirPing links nearby phones over Bluetooth and Wi-Fi. A message hops phone to phone, up to four hops, and waits on the device until a path opens.",
+    note: "No SIM. No router. No new hardware." },
+  { id: "messages", label: "Offline chat", time: "15s", status: "real", layout: "left",
+    eyebrow: "Offline chat",
+    title: "Sent with\nzero bars.",
+    body: "Phones find each other and connect on their own. Your message crosses the crowd, and a delivery receipt comes back the same way.",
+    note: "Screens recreated from the Android app." },
+  { id: "sos", label: "SOS", time: "15s", status: "real", layout: "right",
+    eyebrow: "SOS",
+    title: "Hold two seconds.\nHQ knows.",
+    body: "Hold SOS and AirPing sends your name, what’s wrong and your battery level through the mesh to Festival HQ, the organizers’ phone.",
+    note: "The sender needs no signal at all." },
+  { id: "organizers", label: "Festival HQ", time: "15s", status: "real", layout: "top",
+    eyebrow: "Organizer console",
+    title: "One phone online.\nThe whole crowd covered.",
+    body: "Only Festival HQ needs internet. Each SOS lands on the organizer dashboard in seconds, with a sound, a banner and a pin on the map.",
+    note: "" },
+  { id: "help", label: "Help on the way", time: "15s", status: "real", layout: "right",
+    eyebrow: "The way back",
+    title: "Help is coming.\nAnd they know it.",
+    body: "Organizers tap Send help. Festival HQ relays it back through the mesh, and the phone moves from Sent to Organizers have it to Help on the way to Resolved.",
+    note: "" },
+  { id: "next", label: "What’s next", time: "10s", status: "concept", layout: "center",
+    eyebrow: "Next on the mesh",
+    title: "Then: find your people.",
+    body: "Group chats for the whole crew. A compass that points to a friend. Meeting points that steer around the crush.",
+    note: "" },
+  { id: "why", label: "Why it scales", time: "10s", status: null, layout: "center",
+    eyebrow: "Why it scales",
+    title: "The bigger the crowd,\nthe better it works.",
+    body: "Cell towers buckle under a crowd. A mesh gains paths from it. Nothing to rent or install: it can ship inside the festival app people already download.",
+    note: "" },
+  { id: "connected", label: "Get AirPing", time: "5s", status: null, layout: "final",
+    eyebrow: "",
+    title: "No signal.\nStill connected.",
+    body: "Install it on two phones, open the dashboard, and run the SOS loop yourself.",
+    note: "" },
+];
+
+export const sceneIndex = (id: SceneId) => scenes.findIndex((scene) => scene.id === id);
 
 export const STEP = 1.85;

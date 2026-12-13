@@ -10,6 +10,8 @@ class MessageRepository(private val dao: MessageDao) {
     fun messages(peerId: String, limit: Int) = dao.observeMessages(peerId, limit)
     fun peer(peerId: String) = dao.observePeer(peerId)
     fun incomingSos() = dao.observeIncomingSos()
+    fun recentIncoming() = dao.observeRecentIncoming()
+    suspend fun peerName(peerId: String) = dao.findPeer(peerId)?.name
 
     suspend fun savePeer(id: String, name: String) = dao.savePeer(StoredPeer(id, name))
 

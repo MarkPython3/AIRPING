@@ -8,6 +8,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.ui.text.font.FontWeight
+import com.airping.app.sos.SosDemo
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
@@ -246,6 +249,7 @@ internal fun ChatContent(
         val atBottom = listState.firstVisibleItemIndex <= 1
         if (newest.outgoing || atBottom) listState.animateScrollToItem(0)
     }
+    val organizer = key == SosDemo.ADMIN_ID
     val mesh = rememberMeshState()
     val anchors = mesh.anchors
     MeshDriver(mesh, sent)
@@ -270,6 +274,8 @@ internal fun ChatContent(
             val catch = remember { androidx.compose.animation.core.Animatable(0f) }
             LaunchedEffect(mesh.landed) {
                 if (mesh.landed > 0) {
+                    // Sight, motion and touch agree: a light tick as the packet arrives.
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     catch.snapTo(1f)
                     catch.animateTo(0f, androidx.compose.animation.core.tween(700))
                 }
@@ -282,7 +288,9 @@ internal fun ChatContent(
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
-                        connected -> "Verified · direct"
+                        organizer && connected -> "Organizer · direct"
+                        organizer -> "Organizer · via mesh"
+                        connected -> "Connected · direct"
                         meshVerified -> "Out of range · via mesh"
                         else -> "Unverified identity"
                     },
@@ -300,6 +308,8 @@ internal fun ChatContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    AirPingMark(Modifier.size(36.dp), live = connected)
+                    Spacer(Modifier.size(8.dp))
                     Text("Say hello", style = MaterialTheme.typography.titleLarge)
                     Text(
                         "Messages travel phone to phone. No towers, no servers.",
@@ -446,6 +456,10 @@ private fun MessageBubble(
     showMeta: Boolean,
     modifier: Modifier = Modifier
 ) {
+    if (isSystemMessage(message.body)) {
+        SystemCard(message, modifier)
+        return
+    }
     val air = Air.colors
     val mine = message.outgoing
     // Consecutive messages from one side read as a single block: inner corners tighten.
@@ -471,33 +485,77 @@ private fun MessageBubble(
                 )
             }
         }
-        val failed = message.status == StoredMessage.FAILED || message.status == ChatDelivery.EXPIRED.name
-        val delivered = message.status == StoredMessage.DELIVERED
-        val state = when (message.status) {
-            StoredMessage.SENDING -> "Sending"
-            StoredMessage.DELIVERED -> "Delivered"
-            StoredMessage.FAILED -> "Not sent"
-            ChatDelivery.QUEUED.name -> "Waiting for a path"
-            ChatDelivery.FORWARDED.name -> "Relayed"
-            ChatDelivery.EXPIRED.name -> "Expired"
-            else -> null
+        if (showMeta || message.failed) MessageMeta(message)
+    }
+}
+
+private val StoredMessage.failed get() = status == StoredMessage.FAILED || status == ChatDelivery.EXPIRED.name
+
+/** Time, and for your own messages where they are. "Delivered" arrives with a small pop. */
+@Composable
+private fun MessageMeta(message: StoredMessage) {
+    val air = Air.colors
+    val mine = message.outgoing
+    val failed = message.failed
+    val delivered = message.status == StoredMessage.DELIVERED
+    val state = when (message.status) {
+        StoredMessage.SENDING -> "Sending"
+        StoredMessage.DELIVERED -> "Delivered"
+        StoredMessage.FAILED -> "Not sent"
+        ChatDelivery.QUEUED.name -> "Waiting for a path"
+        ChatDelivery.FORWARDED.name -> "Relayed"
+        ChatDelivery.EXPIRED.name -> "Expired"
+        else -> null
+    }
+    Row(
+        Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AnimatedVisibility(
+            mine && delivered,
+            enter = scaleIn(spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium), initialScale = 0.4f) + fadeIn(),
+            exit = fadeOut()
+        ) {
+            Box(Modifier.padding(end = 6.dp)) { SignalDot(size = 5.dp) }
         }
-        if (showMeta || failed) {
-            Row(
-                Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (mine && delivered) SignalDot(size = 5.dp)
-                Text(
-                    listOfNotNull(clockTime(message.timestamp), state.takeIf { mine || failed }).joinToString("  ·  "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = when {
-                        failed -> air.danger
-                        else -> air.faint
-                    }
-                )
+        Text(
+            listOfNotNull(clockTime(message.timestamp), state.takeIf { mine || failed }).joinToString("  ·  "),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (failed) air.danger else air.faint
+        )
+    }
+}
+
+/** SOS traffic with Festival HQ reads as events in the conversation, not as chat. */
+internal fun isSystemMessage(body: String) =
+    SosDemo.isSos(body) || body == SosDemo.HELP_ON_THE_WAY || body == SosDemo.RESOLVED
+
+@Composable
+private fun SystemCard(message: StoredMessage, modifier: Modifier = Modifier) {
+    val air = Air.colors
+    val body = message.body
+    val (title, text) = when {
+        body.startsWith("SOS from ") -> "SOS" to body.removePrefix("SOS from ").replace(" · ", "  ·  ")
+        body.startsWith("SOS stopped by ") -> "SOS stopped" to body.removePrefix("SOS stopped by ")
+        else -> SosDemo.ADMIN_NAME to body
+    }
+    Column(
+        modifier.fillMaxWidth().padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 320.dp)
+                .border(1.dp, air.hairline, RoundedCornerShape(16.dp))
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = air.ink)
+            SelectionContainer {
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = air.mute, textAlign = TextAlign.Center)
             }
         }
+        MessageMeta(message)
     }
 }

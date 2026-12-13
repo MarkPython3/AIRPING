@@ -64,11 +64,48 @@ object SosDemo {
     const val HELP_ON_THE_WAY = "Help is on the way. Stay where you are if it's safe."
     const val RESOLVED = "The organizers marked your SOS as resolved."
 
-    data class Update(val eventId: String, val fromId: String, val text: String)
+    /**
+     * One dashboard action. [text] is what Festival HQ forwards to that phone; it is empty for
+     * [CLEAR], which only resets Festival HQ's own console. [alertAt] is the "at" of the SOS the
+     * dashboard acted on (the participant's message time), so HQ can tell which alert it closed.
+     */
+    data class Update(
+        val eventId: String,
+        val fromId: String,
+        val text: String,
+        val status: String = "",
+        val alertAt: Long? = null
+    )
+
+    const val IN_PROGRESS = "IN_PROGRESS"
+    const val RESOLVED_STATUS = "RESOLVED"
+    const val CLEAR = "CLEAR"
+
+    /** One line of ntfy's JSON stream as a dashboard action. Null for anything else. Pure. */
+    fun parseUpdate(line: String): Update? = runCatching {
+        val outer = JsonParser.parseString(line).asJsonObject
+        if (outer.get("event")?.asString != "message") return@runCatching null
+        val id = outer.get("id").asString
+        val event = JsonParser.parseString(outer.get("message").asString).asJsonObject
+        when (event.get("kind")?.asString) {
+            "update" -> {
+                val status = event.get("status")?.asString
+                val text = when (status) {
+                    IN_PROGRESS -> HELP_ON_THE_WAY
+                    RESOLVED_STATUS -> RESOLVED
+                    else -> return@runCatching null
+                }
+                val alertAt = event.get("alertAt")?.takeIf { it.isJsonPrimitive }?.asLong
+                Update(id, event.get("fromId").asString, text, status, alertAt)
+            }
+            "clear" -> Update(id, "", "", CLEAR)
+            else -> null
+        }
+    }.getOrNull()
 
     /**
-     * Dashboard updates ("Send help", "Resolved") posted after [since] (a message id or unix time),
-     * as the message Festival HQ forwards to that phone. Blocking: call off the main thread.
+     * Dashboard updates ("Send help", "Resolved", "Clear") posted after [since] (a message id or
+     * unix time). Blocking: call off the main thread.
      */
     fun updates(since: String): List<Update> {
         val connection = URI("https://ntfy.sh/$TOPIC/json?poll=1&since=$since").toURL().openConnection() as HttpURLConnection
@@ -76,20 +113,7 @@ object SosDemo {
             connection.connectTimeout = 6000
             connection.readTimeout = 6000
             if (connection.responseCode != 200) return emptyList()
-            connection.inputStream.bufferedReader().readLines().mapNotNull { line ->
-                runCatching {
-                    val outer = JsonParser.parseString(line).asJsonObject
-                    if (outer.get("event")?.asString != "message") return@runCatching null
-                    val event = JsonParser.parseString(outer.get("message").asString).asJsonObject
-                    if (event.get("kind")?.asString != "update") return@runCatching null
-                    val text = when (event.get("status")?.asString) {
-                        "IN_PROGRESS" -> HELP_ON_THE_WAY
-                        "RESOLVED" -> RESOLVED
-                        else -> return@runCatching null
-                    }
-                    Update(outer.get("id").asString, event.get("fromId").asString, text)
-                }.getOrNull()
-            }
+            connection.inputStream.bufferedReader().readLines().mapNotNull(::parseUpdate)
         } catch (_: Exception) {
             emptyList()
         } finally {

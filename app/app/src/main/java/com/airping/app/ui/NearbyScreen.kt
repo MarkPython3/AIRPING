@@ -1,6 +1,14 @@
 package com.airping.app.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.Color
+import com.airping.app.sos.SosDemo
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
@@ -54,24 +62,43 @@ internal fun NearbyScreen(
                 Modifier.fillMaxWidth().padding(bottom = 8.dp).animateContentSize(spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                val connected = state.links.count { it.phase == LinkPhase.CONNECTED }
+                val healthy = !needsPermission && state.advertising != RadioStatus.ERROR && state.discovery != RadioStatus.ERROR
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Radar(searching, Modifier.size(84.dp))
+                    Radar(searching || (healthy && connected > 0), Modifier.size(84.dp), peers = if (healthy) connected else 0)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            when {
+                        // The headline states the result; it changes as an event, not a flicker.
+                        AnimatedContent(
+                            targetState = when {
                                 needsPermission -> "Nearby access needed"
+                                healthy && connected == 1 -> "Connected to 1 phone"
+                                healthy && connected > 1 -> "Connected to $connected phones"
                                 searching -> "Listening"
                                 state.discovery == RadioStatus.STARTING -> "Starting"
                                 state.discovery == RadioStatus.PAUSED -> "Paused while pairing"
                                 state.discovery == RadioStatus.ERROR -> "Discovery failed"
                                 else -> "Discovery is off"
                             },
-                            style = MaterialTheme.typography.headlineSmall
-                        )
+                            transitionSpec = {
+                                (fadeIn(tween(220, delayMillis = 60)) +
+                                    slideInVertically(spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)) { it / 3 }) togetherWith
+                                    fadeOut(tween(120))
+                            },
+                            label = "nearby-headline"
+                        ) { headline ->
+                            Text(headline, style = MaterialTheme.typography.headlineSmall)
+                        }
+                        if (healthy && connected > 0) {
+                            Text(
+                                "Messages can hop through them",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Air.colors.signal
+                            )
+                        }
                         Text(
                             "Broadcast ${state.advertising.label}  ·  Scan ${state.discovery.label}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Air.colors.mute
+                            color = if (healthy && connected > 0) Air.colors.faint else Air.colors.mute
                         )
                     }
                 }
@@ -90,32 +117,39 @@ internal fun NearbyScreen(
             }
         }
 
-        if (state.links.isNotEmpty()) item(key = "links-title") { GroupTitle("Connected") }
+        if (state.links.isNotEmpty()) item(key = "links-title") {
+            val connected = state.links.count { it.phase == LinkPhase.CONNECTED }
+            GroupTitle(if (connected > 0) "Connected · $connected" else "Connecting")
+        }
         items(state.links, key = { "link-${it.endpointId}" }) { link ->
             val live = link.phase == LinkPhase.CONNECTED
             val peerId = link.peerId
+            val hq = link.peerId == SosDemo.ADMIN_ID || SosDemo.isAdmin(link.name)
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 68.dp).hairlineBottom().animateItem(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Monogram(link.name, live = live)
+                Monogram(link.name, live = live, ring = if (hq) Air.colors.ink else Color.Unspecified)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(link.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         when (link.phase) {
-                            LinkPhase.REQUESTING -> "Requesting…"
-                            LinkPhase.VERIFY -> "Compare the code"
+                            LinkPhase.REQUESTING -> "Connecting…"
+                            LinkPhase.VERIFY -> "Confirming…"
                             LinkPhase.CONNECTING -> "Waiting for both to accept"
-                            LinkPhase.IDENTIFYING -> "Exchanging identities"
-                            LinkPhase.CONNECTED -> "Verified"
+                            LinkPhase.IDENTIFYING -> "Saying hello…"
+                            LinkPhase.CONNECTED -> if (hq) "Receives SOS" else "Connected"
                         },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (live) Air.colors.signal else Air.colors.mute
                     )
                 }
                 if (live && peerId != null) {
-                    QuietButton("Disconnect", { disconnect(link.endpointId) }, color = Air.colors.mute)
+                    Spacer(Modifier.width(8.dp))
+                    QuietButton("Disconnect", { disconnect(link.endpointId) }, color = Air.colors.faint)
                     Spacer(Modifier.width(12.dp))
                     InkButton("Chat", { openChat(peerId, link.name) })
                 }

@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import com.airping.app.AirPingViewModel
 import com.airping.app.network.LinkPhase
 import com.airping.app.network.NearbyPermissions
+import com.airping.app.sos.HqStatus
+import com.airping.app.sos.SosDemo
 import com.airping.app.ui.theme.Air
 import com.airping.app.ui.theme.Mono
 
@@ -98,6 +100,11 @@ fun AirPingApp(
     val activeChat = chatId
     val livePeers = network.links.count { it.phase == LinkPhase.CONNECTED }
     val sosLive = model.demoSos.collectAsState().value != null
+    // On the organizer phone the SOS tab is the HQ console: it lights up while anyone needs help.
+    val organizer = me?.deviceId == SosDemo.adminId
+    val hqInbox by model.organizerInbox.collectAsState()
+    val hqStatus by model.hqStatus.collectAsState()
+    val hqAlerts = if (organizer) organizerPeople(hqInbox).count { HqStatus.needsHelp(it, hqStatus) } else 0
 
     val openSos = { chatId = null; section = Section.SOS }
     BackHandler(enabled = activeChat != null || section == Section.SOS) {
@@ -149,7 +156,7 @@ fun AirPingApp(
                                     model.network::request, model.network::requestNext, model.network::disconnect, openChat
                                 )
                                 Section.CHATS -> ConversationsScreen(model, openChat) { section = Section.NEARBY }
-                                Section.DIAGNOSTICS -> DiagnosticsScreen(me, network, permissions, radios)
+                                Section.DIAGNOSTICS -> DiagnosticsScreen(me, network, permissions, radios, model.relaying.collectAsState().value)
                                 Section.SOS -> SosScreen(model, hasName, missing.isNotEmpty(),
                                     openNearby = { section = Section.NEARBY })
                                 Section.SETTINGS -> SettingsScreen(
@@ -157,7 +164,10 @@ fun AirPingApp(
                                 )
                             }
                         }
-                        TabBar(section, livePeers, sosLive) { section = it }
+                        TabBar(
+                            section, livePeers, sosLive || hqAlerts > 0,
+                            labelFor = { if (organizer && it == Section.SOS) "HQ" else it.label }
+                        ) { section = it }
                     }
                 }
             }
@@ -198,7 +208,13 @@ fun AirPingApp(
  * recede. A green point means live: a verified peer on Nearby, an SOS in flight on SOS.
  */
 @Composable
-internal fun TabBar(selected: Section, livePeers: Int, sosLive: Boolean = false, onSelect: (Section) -> Unit) {
+internal fun TabBar(
+    selected: Section,
+    livePeers: Int,
+    sosLive: Boolean = false,
+    labelFor: (Section) -> String = { it.label },
+    onSelect: (Section) -> Unit
+) {
     Row(
         Modifier.fillMaxWidth().hairlineTop().padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
@@ -216,7 +232,7 @@ internal fun TabBar(selected: Section, livePeers: Int, sosLive: Boolean = false,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    section.label,
+                    labelFor(section),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     color = color

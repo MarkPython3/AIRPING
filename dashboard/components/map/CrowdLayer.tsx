@@ -18,6 +18,8 @@ interface Props {
   showHeat: boolean;
   showPeople: boolean;
   theme: Theme;
+  /** Incident mode: the crowd fades back so the SOS is the only loud thing. */
+  dim: boolean;
 }
 
 const WHITE = 0xffffffff; // pixel colours are stored as ABGR
@@ -26,6 +28,8 @@ const INK = 0xff0c0b0b; // #0b0b0c
 function addCanvas(pane: HTMLElement) {
   const canvas = document.createElement("canvas");
   canvas.style.position = "absolute";
+  // Dimming for incident mode is a plain opacity change: no redraw, no cost with 30,000 dots.
+  canvas.style.transition = "opacity 450ms cubic-bezier(0.2, 0.8, 0.2, 1)";
   pane.appendChild(canvas);
   return canvas;
 }
@@ -34,6 +38,13 @@ export default function CrowdLayer(props: Props) {
   const map = useMap();
   const settings = useRef(props);
   settings.current = props;
+  const canvases = useRef<HTMLCanvasElement[]>([]);
+
+  useEffect(() => {
+    const [heat, dots] = canvases.current;
+    if (heat) heat.style.opacity = props.dim ? "0.28" : "1";
+    if (dots) dots.style.opacity = props.dim ? "0.32" : "1";
+  }, [props.dim]);
 
   useEffect(() => {
     const pane = map.getPane("crowd") ?? map.createPane("crowd");
@@ -41,6 +52,11 @@ export default function CrowdLayer(props: Props) {
     pane.style.pointerEvents = "none";
     const heatCanvas = addCanvas(pane);
     const dotCanvas = addCanvas(pane);
+    canvases.current = [heatCanvas, dotCanvas];
+    if (settings.current.dim) {
+      heatCanvas.style.opacity = "0.28";
+      dotCanvas.style.opacity = "0.32";
+    }
     const heatContext = heatCanvas.getContext("2d")!;
     const dotContext = dotCanvas.getContext("2d")!;
 

@@ -76,7 +76,7 @@ export default function NightScrubber({ minute, forecast, onJump }: Props) {
         {HOURS.map((h) => (
           <span
             key={h}
-            className="absolute -translate-x-1/2 first:translate-x-0 last:-translate-x-full"
+            className={`absolute -translate-x-1/2 first:translate-x-0 last:-translate-x-full ${h % 6 ? "max-sm:hidden" : ""}`}
             style={{ left: `${((h * 60) / NIGHT_MINUTES) * 100}%` }}
           >
             {formatTime(h * 60)}

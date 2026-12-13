@@ -120,7 +120,8 @@ class NetworkControllerTest {
         transport.emit(TransportEvent.Verification("AAAA", peerName, "1234", incoming = true))
         transport.emit(TransportEvent.Failure(Operation.REQUEST, "Nearby status 8003", "AAAA", status = 8003))
         runCurrent()
-        assertEquals(LinkPhase.VERIFY, state().links.single().phase)
+        // Verification is accepted automatically, so the link Nearby chose moves on to connecting.
+        assertEquals(LinkPhase.CONNECTING, state().links.single().phase)
         assertNull(state().lastError)
     }
 

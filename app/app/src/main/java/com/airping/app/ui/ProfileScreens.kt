@@ -1,6 +1,14 @@
 package com.airping.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.width
@@ -30,42 +38,60 @@ import androidx.compose.ui.unit.dp
 import com.airping.app.data.UserIdentity
 import com.airping.app.network.PermissionStatus
 import com.airping.app.protocol.MessageCodec
+import com.airping.app.sos.SosDemo
 import com.airping.app.ui.theme.Air
 
 @Composable
 internal fun ProfileSetup(save: (String) -> Unit, storageError: String?, openSos: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 32.dp)
-    ) {
-        Spacer(Modifier.height(56.dp))
-        AirPingMark(Modifier.size(56.dp))
-        Spacer(Modifier.height(28.dp))
-        Text("AirPing", style = MaterialTheme.typography.displaySmall)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Messages that travel phone to phone.\nNo signal. No problem.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = Air.colors.mute
-        )
-        Spacer(Modifier.height(96.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            UsernameEditor(
-                initial = "",
-                label = "What should people nearby call you?",
-                button = "Continue",
-                save = save,
-                wide = true
+    // A short staged rise: mark, name, promise, then the field. The mark's point turns green
+    // as the last piece lands, the app's one sign of life.
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(1100, easing = LinearEasing)) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val room = maxHeight
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 32.dp)
+        ) {
+            Spacer(Modifier.height((room * 0.07f).coerceIn(24.dp, 72.dp)))
+            AirPingMark(Modifier.size(56.dp).stagger(shown, 0), live = shown.value > 0.7f)
+            Spacer(Modifier.height(28.dp))
+            Text("AirPing", style = MaterialTheme.typography.displaySmall, modifier = Modifier.stagger(shown, 1))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Messages that travel phone to phone.\nNo signal. No problem.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = Air.colors.mute,
+                modifier = Modifier.stagger(shown, 2)
             )
-            storageError?.let { ErrorText(it) }
-        }
-        Spacer(Modifier.height(32.dp))
-        // Needs no profile: someone in trouble shouldn't have to sign up first.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Need help now?", style = MaterialTheme.typography.bodySmall, color = Air.colors.mute)
-            Spacer(Modifier.width(8.dp))
-            QuietButton("Emergency SOS", openSos)
+            // Pushes the field toward the thumb on tall phones without breaking the scroll.
+            Spacer(Modifier.height((room * 0.16f).coerceIn(48.dp, 160.dp)))
+            Column(Modifier.stagger(shown, 3), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                UsernameEditor(
+                    initial = "",
+                    label = "What should people nearby call you?",
+                    button = "Continue",
+                    save = save,
+                    wide = true
+                )
+                storageError?.let { ErrorText(it) }
+            }
+            Spacer(Modifier.height(32.dp))
+            // Needs no profile: someone in trouble shouldn't have to sign up first.
+            Row(Modifier.stagger(shown, 4), verticalAlignment = Alignment.CenterVertically) {
+                Text("Need help now?", style = MaterialTheme.typography.bodySmall, color = Air.colors.mute)
+                Spacer(Modifier.width(8.dp))
+                QuietButton("Emergency SOS", openSos)
+            }
         }
     }
+}
+
+/** Element [index] of a staged entrance: fades and rises 16dp, starting 120ms after the one before. */
+private fun Modifier.stagger(progress: Animatable<Float, *>, index: Int) = graphicsLayer {
+    val linear = ((progress.value - index * 0.11f) / 0.45f).coerceIn(0f, 1f)
+    val p = FastOutSlowInEasing.transform(linear)
+    alpha = p
+    translationY = (1f - p) * 16.dp.toPx()
 }
 
 @Composable
@@ -98,11 +124,11 @@ internal fun SettingsScreen(
         QuietButton("Open Android settings", openSettings, Modifier.padding(top = 8.dp))
 
         GroupTitle("Emergency")
-        QuietButton("Open SOS and gateway settings", openSos)
+        QuietButton("Open Emergency SOS", openSos)
 
         GroupTitle("Privacy")
         Text(
-            "Chat history lives on this phone. Every connection is checked with a code you compare in person. Relays can read chat messages. SOS details are encrypted to the event gateway and stored by the organizer system; organizer replies are authenticated. SOS does not include location.",
+            "Chat history lives on this phone. Messages hop phone to phone over Bluetooth and Wi-Fi, and phones that relay them can read them.\n\nThis is a demo build: nearby phones pair automatically, and an SOS travels as a mesh message to the organizer phone (${SosDemo.ADMIN_NAME}), which posts it to the event dashboard. SOS does not include your location.",
             style = MaterialTheme.typography.bodyMedium,
             color = Air.colors.mute
         )
@@ -131,7 +157,7 @@ private fun UsernameEditor(
         onValueChange = { name = it.take(64) },
         label = label,
         placeholder = "Your name",
-        hint = "1–32 characters",
+        hint = "Shown to phones nearby · 1–32 characters",
         textStyle = MaterialTheme.typography.headlineSmall,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Words),
         keyboardActions = KeyboardActions(onDone = { submit() })

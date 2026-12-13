@@ -32,7 +32,7 @@ class SosNavigationTest {
         compose.onNodeWithTag("sos-screen").assertDoesNotExist()
         if (!onboarding) {
             compose.onNodeWithText("Settings").performClick()
-            compose.onNodeWithText("Open SOS and gateway settings").performScrollTo().performClick()
+            compose.onNodeWithText("Open Emergency SOS").performScrollTo().performClick()
             compose.onNodeWithTag("sos-screen").assertIsDisplayed()
         }
     }

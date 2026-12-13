@@ -8,7 +8,11 @@
     "build": "next build",
     "start": "next start",
     "demo": "node scripts/run-sos-demo.mjs .airping/rehearsal",
-    "test:sos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/sos.test.mjs"
+    "test:sos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/sos.test.mjs",
+    "test:progress": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/progress.test.mjs",
+    "test:try": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/try-sos.test.mjs",
+    "check:try": "node scripts/verify-try.mjs http://localhost:3000 .airping/verify-try",
+    "check:sos-flow": "node scripts/sos-flow.mjs http://localhost:3000 .airping/sos-flow"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

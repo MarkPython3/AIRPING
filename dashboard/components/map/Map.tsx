@@ -26,6 +26,8 @@ interface Props {
   onSelect: (id: ZoneId) => void;
   /** Extra Leaflet layers (SOS lights). Use toLatLng(x, y) for positions. */
   overlay?: ReactNode;
+  /** Incident mode: fade the crowd so the SOS and the medics' route stand out. */
+  dim?: boolean;
 }
 
 // Keeps the whole site in view when the map changes size (the SOS banner appearing, the
@@ -115,7 +117,7 @@ export default function FestivalMap(props: Props) {
   const { readings, selectedId, onSelect, overlay } = props;
   const selectedZone = ZONES.find((z) => z.id === selectedId);
   return (
-    <section className="relative isolate h-full overflow-hidden">
+    <section className={`relative isolate h-full overflow-hidden ${props.dim ? "incident-mode" : ""}`}>
       <MapContainer
         crs={L.CRS.Simple}
         bounds={SITE_BOUNDS}
@@ -136,6 +138,7 @@ export default function FestivalMap(props: Props) {
           showHeat={props.showHeat}
           showPeople={props.showPeople}
           theme={props.theme}
+          dim={!!props.dim}
         />
         {/* Invisible zones: hover for the name, click to select. */}
         {readings.map(({ zone, percent }) => (
@@ -161,7 +164,8 @@ export default function FestivalMap(props: Props) {
         <FitButton />
       </MapContainer>
 
-      <div className="pointer-events-none absolute left-4 top-4 z-[1000]">
+      {/* On wide screens the header carries this label, next to the simulator. */}
+      <div className="material pointer-events-none absolute left-3 top-3 z-[1000] rounded-full min-[1360px]:hidden">
         <SimulatedBadge />
       </div>
       {props.showHeat && (

@@ -94,8 +94,15 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE outgoing = 0 AND body LIKE 'SOS %' ORDER BY timestamp DESC, rowid DESC LIMIT 200")
     fun observeIncomingSos(): Flow<List<StoredMessage>>
 
+    /** Relay notifications: the newest received rows. Read-only, so no schema change. */
+    @Query("SELECT * FROM messages WHERE outgoing = 0 ORDER BY timestamp DESC, rowid DESC LIMIT 20")
+    fun observeRecentIncoming(): Flow<List<StoredMessage>>
+
     @Query("SELECT * FROM peers WHERE id = :peerId")
     fun observePeer(peerId: String): Flow<StoredPeer?>
+
+    @Query("SELECT * FROM peers WHERE id = :peerId")
+    suspend fun findPeer(peerId: String): StoredPeer?
 
     @Query("""
         SELECT p.id AS peerId, p.name, m.body AS lastBody, m.timestamp AS lastTimestamp
