@@ -41,7 +41,7 @@ function Segment(props: { on: boolean; onClick: () => void; title: string; child
       aria-pressed={props.on}
       onClick={props.onClick}
       title={props.title}
-      className={`press h-8 min-w-9 rounded-[8px] px-2.5 text-[12px] font-medium ${props.on ? "bg-ink text-paper" : "text-mute"}`}
+      className={`press h-8 min-w-9 rounded-[8px] px-2.5 text-[12px] font-medium ${props.on ? "bg-fill text-ink ring-1 ring-inset ring-line" : "text-mute"}`}
     >
       {props.children}
     </button>

@@ -21,6 +21,17 @@ const WHY = sceneIndex("why");
 const ILLUSTRATIVE: SceneId[] = ["network", "next", "why"];
 
 function Opening({ position, reduced, armed }: { position: number; reduced: boolean; armed: boolean }) {
+  // The hero breathes before anyone scrolls: a Higgsfield loop from the same first frame (the
+  // beam drifts, the crowd sways). It loads after the page has painted, fades in once playing,
+  // and hands over to the scroll-driven frames within the first few pixels of scroll.
+  const [idle, setIdle] = useState(false);
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (reduced) return;
+    const timer = window.setTimeout(() => setIdle(true), 1200);
+    return () => clearTimeout(timer);
+  }, [reduced]);
+  const breathing = live ? clamp(1 - position / .045) : 0;
   const enteringMesh = ease((position - .16) / .86);
   const opacity = reduced ? .32 : 1 - enteringMesh;
   // Locally decoded stills from the four-second Higgsfield shot. Direct frame
@@ -44,6 +55,14 @@ function Opening({ position, reduced, armed }: { position: number; reduced: bool
                 transform: `translate(${-(cell % 4) * 25}%, ${-Math.floor(cell / 4) * 100 / 3}%)`,
               }} />
           ))}
+          {idle && position < .25 && (
+            <video className="pitch-film-loop" muted loop playsInline autoPlay preload="auto" poster={`${photo}/hero-loop-poster.webp`}
+              disablePictureInPicture disableRemotePlayback tabIndex={-1} onPlaying={() => setLive(true)}
+              style={{ opacity: breathing, visibility: breathing > 0 ? "visible" : "hidden" }}>
+              <source src={`${photo}/hero-loop-960.mp4`} type="video/mp4" media="(max-width: 649px)" />
+              <source src={`${photo}/hero-loop.mp4`} type="video/mp4" />
+            </video>
+          )}
         </div>
       )}
     </div>

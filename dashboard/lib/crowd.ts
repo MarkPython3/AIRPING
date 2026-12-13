@@ -116,23 +116,23 @@ export function rankZones(grid: Float32Array, threshold: number): ZoneReading[] 
 }
 
 // Density as light over the dark plan: nothing where it is empty, a faint cool haze, brighter
-// white as it fills, signal green near capacity, then amber and the danger red at and past
-// the crowded threshold. Alpha rises with it, so quiet areas leave the plan readable.
+// white as it fills, then warm amber at the crowded threshold. No green (that means "live")
+// and no red (that means SOS), so an alert pin never sinks into the heatmap.
 const STOPS: [number, number, number, number][] = [
   [120, 128, 140, 0],
-  [150, 160, 172, 40],
-  [205, 212, 220, 74],
-  [79, 215, 135, 110],
-  [255, 184, 77, 150],
-  [255, 92, 72, 190],
+  [150, 160, 172, 34],
+  [200, 206, 214, 62],
+  [240, 242, 245, 96],
+  [255, 214, 140, 130],
+  [255, 176, 64, 165],
 ];
 const LIGHT_STOPS: [number, number, number, number][] = [
   [90, 96, 104, 0],
-  [90, 96, 104, 36],
-  [60, 64, 70, 64],
-  [19, 137, 74, 100],
-  [214, 132, 20, 140],
-  [196, 50, 31, 180],
+  [90, 96, 104, 30],
+  [70, 74, 80, 56],
+  [40, 42, 46, 86],
+  [205, 140, 40, 120],
+  [214, 120, 10, 160],
 ];
 
 /** Where each stop sits, as a share of the crowded threshold: amber only close to it, red at it. */
@@ -147,7 +147,7 @@ function ramp(stops: [number, number, number, number][], perSquare: number, thre
   return stops[i].map((v, c) => Math.round(v + (stops[i + 1][c] - v) * k)) as [number, number, number, number];
 }
 
-/** Heatmap colour with alpha for one square: clear (empty) to danger red (at the crowded threshold). */
+/** Heatmap colour with alpha for one square: clear (empty) to amber (at the crowded threshold). */
 export function heatRgba(perSquare: number, threshold: number, light = false) {
   return ramp(light ? LIGHT_STOPS : STOPS, perSquare, threshold);
 }

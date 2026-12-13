@@ -29,7 +29,7 @@ export default function ZoneStatusPanel({ readings, threshold, onThreshold, sele
         </span>
       </div>
 
-      <ol className="min-h-0 flex-1 overflow-y-auto px-2">
+      <ol className="min-h-0 flex-1 overflow-y-auto px-2 pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-32px),transparent)]">
         {readings.map((r, index) => {
           const selected = selectedId === r.zone.id;
           return (

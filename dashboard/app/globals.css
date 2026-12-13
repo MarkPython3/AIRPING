@@ -154,10 +154,10 @@ body {
 }
 
 .heat-scale {
-  background: linear-gradient(to right, rgb(150 160 172 / .25), rgb(205 212 220 / .6) 30%, #4fd787 58%, #ffb84d 80%, #ff5c48);
+  background: linear-gradient(to right, rgb(150 160 172 / .25), rgb(200 206 214 / .55) 35%, #f0f2f5 65%, #ffd68c 85%, #ffb040);
 }
 :root[data-theme="light"] .heat-scale {
-  background: linear-gradient(to right, rgb(90 96 104 / .2), rgb(60 64 70 / .55) 30%, #13894a 58%, #d68414 80%, #c4321f);
+  background: linear-gradient(to right, rgb(90 96 104 / .2), rgb(70 74 80 / .5) 35%, #28292e 65%, #cd8c28 85%, #d6780a);
 }
 /* Night plan: already drawn dark, so no filter on top. */
 .site-map.site-map-night {
@@ -554,4 +554,10 @@ body {
     background: var(--paper);
     backdrop-filter: none;
   }
+}
+
+/* The phone's sticky action bar sits over the incident list and the map: near-opaque, so
+   nothing reads through it. */
+.phone-bar.material {
+  background: color-mix(in srgb, var(--paper) 95%, transparent);
 }

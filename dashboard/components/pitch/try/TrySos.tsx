@@ -146,7 +146,7 @@ const NODES = [
   { x: 0, label: "You" },
   { x: 24, label: "Relay" },
   { x: 47, label: "Relay" },
-  { x: 70, label: "Festival HQ" },
+  { x: 70, label: "Festival HQ" },
   { x: 100, label: "Dashboard" },
 ] as const;
 // Other phones in the crowd around the path, for texture only (y in px, the path is at 80).
@@ -327,7 +327,7 @@ const COACH = {
   hopping: "Hopping phone to phone…",
   console: "On the console. Press Send help",
   helping: "Help is on its way back. Press Mark resolved",
-  waiting: "Festival HQ relays it through the mesh…",
+  waiting: "Festival HQ relays it through the mesh…",
   done: "Resolved. Press Done or Clear to run it again",
 };
 
@@ -415,7 +415,7 @@ export default function TrySos({ reduced, downloadUrl, apkSize }: { reduced: boo
         </div>
         <h2 id="try-title" className="try-title">Try the SOS loop. <span className="pitch-soft">No phones needed.</span></h2>
         <p className="try-lede">
-          Hold SOS for two seconds. Watch it hop through the crowd to Festival HQ, land on the organizer console,
+          Hold SOS for two seconds. Watch it hop through the crowd to Festival HQ, land on the organizer console,
           and come back to the phone when you send help.
         </p>
       </div>
@@ -464,7 +464,7 @@ export default function TrySos({ reduced, downloadUrl, apkSize }: { reduced: boo
 
       <div className="try-outro">
         <h3>Now run it for real.</h3>
-        <p>Two Android phones, one named Festival HQ, and the dashboard open on a laptop.</p>
+        <p>Two Android phones, one named Festival HQ, and the dashboard open on a laptop.</p>
         <div className="try-outro-actions">
           <a className="pitch-cta pitch-cta-primary" href={downloadUrl ?? "/airping.apk"} download="AirPing.apk">
             <Download size={19} strokeWidth={2.2} aria-hidden="true" />
