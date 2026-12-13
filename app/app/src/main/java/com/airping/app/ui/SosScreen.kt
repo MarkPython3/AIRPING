@@ -1,5 +1,12 @@
 package com.airping.app.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.airping.app.R
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -325,6 +332,7 @@ internal fun OrganizerInboxContent(
         flash.animateTo(0f, tween(1400, easing = LinearEasing))
     }
 
+    if (air.dark) HqBanner()
     Row(
         Modifier.fillMaxWidth().padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -712,5 +720,45 @@ internal fun HoldSosButton(enabled: Boolean, activate: () -> Unit) {
                 color = air.mute
             )
         }
+    }
+}
+
+/**
+ * The organizer tent at night (Higgsfield still, the one the pitch uses for Festival HQ),
+ * drifting very slowly under a scrim: this phone is the organizers' post, and looks it.
+ */
+@Composable
+private fun HqBanner() {
+    val drift = rememberInfiniteTransition(label = "hq drift")
+    val scale by drift.animateFloat(
+        initialValue = 1.02f,
+        targetValue = 1.1f,
+        animationSpec = infiniteRepeatable(tween(22_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "hq scale"
+    )
+    Box(
+        Modifier.fillMaxWidth().padding(top = 8.dp).aspectRatio(2.4f).clip(RoundedCornerShape(20.dp))
+    ) {
+        Image(
+            painter = painterResource(R.drawable.hq_tent),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                alpha = 0.85f
+            }
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.1f), 1f to Color.Black.copy(alpha = 0.75f))
+            )
+        )
+        Text(
+            "FESTIVAL HQ",
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White.copy(alpha = 0.9f),
+            modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)
+        )
     }
 }

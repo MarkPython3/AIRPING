@@ -3,6 +3,7 @@ package com.airping.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -99,6 +100,19 @@ class ScreenshotTest {
     }
 
     @Test fun onboarding() = shot("01-onboarding") { ProfileSetup({}, null, {}) }
+
+    @Test fun onboardingDark() = shot("14-onboarding-dark", dark = true) { ProfileSetup({}, null, {}) }
+
+    @Test fun festivalHqDark() = shot("15-festival-hq-dark", dark = true) {
+        val now = System.currentTimeMillis()
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+            OrganizerInboxContent(
+                inbox = listOf(StoredMessage("p9", "1", false, "SOS from Mara · Medical · battery 42%", now, StoredMessage.RECEIVED)),
+                posted = emptySet(),
+                nearby = 2
+            )
+        }
+    }
 
     @Test fun nearby() = shot("02-nearby") {
         Frame(Section.NEARBY, 1) {
