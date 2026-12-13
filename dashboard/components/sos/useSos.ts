@@ -119,12 +119,20 @@ export function useSos() {
       });
     }
 
+    // The local SOS server exists only when the console runs on the organizer's own machine
+    // (localhost or a LAN address). The hosted site never probes it.
+    const localHost = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/
+      .test(location.hostname);
+
     async function connect() {
-      if (probing || abort.signal.aborted) return;
+      if (!localHost || probing || abort.signal.aborted) return;
       probing = true;
       try {
         const response = await fetch("/api/sos", { cache: "no-store", signal: abort.signal });
         if (abort.signal.aborted) return;
+        // The local SOS server only answers on the organizer's own computer. On the hosted site it
+        // says 403/404 for good: stop asking, and let the mesh feed alone decide "live".
+        if (response.status === 403 || response.status === 404) return;
         if (!response.ok) throw new Error();
         const list: SosDashboardSnapshot = await response.json();
         if (abort.signal.aborted) return;
@@ -214,10 +222,12 @@ export function useSos() {
       // EventSource reconnects by itself; only report it when the local server is not live either.
       meshStream.onerror = () => {
         meshOpen = false;
-        if (!serverReady) setConnection("offline");
-        // Short drops are normal (ntfy closes idle streams); only report one that lasts.
+        // Short drops are normal (ntfy closes idle streams and EventSource reconnects by itself);
+        // only a drop that lasts takes the console offline and disables its buttons.
         relayDown ??= setTimeout(() => {
-          if (!meshOpen) setRelay("offline");
+          if (meshOpen) return;
+          setRelay("offline");
+          if (!serverReady) setConnection("offline");
         }, RELAY_GRACE_MS);
       };
     }

@@ -25,7 +25,9 @@ const out = process.argv[3] ?? "shots/sos-flow";
 mkdirSync(out, { recursive: true });
 const chrome = process.env.CHROME ?? join(homedir(), ".cache/puppeteer/chrome/linux-157.0.8103.38/chrome-linux64/chrome");
 const TOPIC = "airping-hackstage-demo-k7q2";
-const IGNORE = [/Download the React DevTools/, /\[HMR\]/, /\[Fast Refresh\]/, /favicon/];
+const IGNORE = [/Download the React DevTools/, /\[HMR\]/, /\[Fast Refresh\]/, /favicon/,
+  // In HOSTED mode the 403 from the simulated Vercel server is expected.
+  ...(process.env.HOSTED === "1" ? [/status of 403/] : [])];
 
 const browser = await puppeteer.launch({
   executablePath: chrome,
@@ -57,6 +59,11 @@ function fakeRelay(page, label) {
       host = new URL(req.url()).hostname;
     } catch {
       // data: and similar
+    }
+    // HOSTED=1 makes the local SOS server answer like it does on Vercel (403), so the console
+    // has to run on the mesh feed alone.
+    if (process.env.HOSTED === "1" && /\/api\/sos(\/|$|\?)/.test(req.url())) {
+      return void req.respond({ status: 403, contentType: "application/json", body: '{"error":"local only"}' });
     }
     if (host !== "ntfy.sh" && !host.endsWith(".ntfy.sh")) return void req.continue();
     // From here on the request is answered locally. It is never continued to the network.
