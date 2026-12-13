@@ -7,7 +7,7 @@
 import L from "leaflet";
 import { useEffect, useRef, type RefObject } from "react";
 import { useMap } from "react-leaflet";
-import { COLS, heatRgb, SITE_CELLS, smooth } from "@/lib/crowd";
+import { COLS, heatRgba, SITE_CELLS, smooth } from "@/lib/crowd";
 import type { Crowd } from "@/lib/simulation";
 import type { Theme } from "@/lib/useTheme";
 import { CELL, MAP_SIZE, toLatLng } from "@/lib/zonesConfig";
@@ -22,8 +22,12 @@ interface Props {
   dim: boolean;
 }
 
-const WHITE = 0xffffffff; // pixel colours are stored as ABGR
-const INK = 0xff0c0b0b; // #0b0b0c
+// Pixel colours are stored as ABGR. People are soft white points; the one in six who carries
+// AirPing is a brighter point of signal green (see MeshLayer, which relays between them).
+const WHITE = 0x8cffffff;
+const INK = 0xb30c0b0b; // #0b0b0c
+const SIGNAL_DARK = 0xa887d74f; // #4fd787 at 66%
+const SIGNAL_LIGHT = 0xcc4a8913; // #13894a at 80%
 
 function addCanvas(pane: HTMLElement) {
   const canvas = document.createElement("canvas");
@@ -60,11 +64,15 @@ export default function CrowdLayer(props: Props) {
     const heatContext = heatCanvas.getContext("2d")!;
     const dotContext = dotCanvas.getContext("2d")!;
 
-    // One pixel per heatmap square, scaled up when drawn.
+    // One pixel per heatmap square, softened once at this size and then scaled up smoothly,
+    // so density reads as a glow over the plan rather than a grid of tiles.
+    const raw = document.createElement("canvas");
+    raw.width = raw.height = COLS;
+    const rawContext = raw.getContext("2d")!;
+    const bitmapPixels = rawContext.createImageData(COLS, COLS);
     const bitmap = document.createElement("canvas");
     bitmap.width = bitmap.height = COLS;
     const bitmapContext = bitmap.getContext("2d")!;
-    const bitmapPixels = bitmapContext.createImageData(COLS, COLS);
     let bitmapOf: { crowd: Crowd | null; grid: number; threshold: number } = { crowd: null, grid: -1, threshold: -1 };
 
     let dots: ImageData | null = null;
@@ -114,23 +122,29 @@ export default function CrowdLayer(props: Props) {
         heatContext.setTransform(1, 0, 0, 1, 0, 0);
         heatContext.clearRect(0, 0, width, height);
         if (showHeat) {
-          if (bitmapOf.crowd !== c || bitmapOf.grid !== c.gridVersion || bitmapOf.threshold !== threshold) {
+          if (bitmapOf.crowd !== c || bitmapOf.grid !== c.gridVersion || bitmapOf.threshold !== threshold || layers) {
             const density = smooth(c.grid);
             const data = bitmapPixels.data;
+            const light = theme === "light";
             for (const i of SITE_CELLS) {
-              const [r, g, b] = heatRgb(density[i], threshold);
+              const [r, g, b, a] = heatRgba(density[i], threshold, light);
               const at = i * 4;
               data[at] = r;
               data[at + 1] = g;
               data[at + 2] = b;
-              data[at + 3] = 255;
+              data[at + 3] = a;
             }
-            bitmapContext.putImageData(bitmapPixels, 0, 0);
+            rawContext.putImageData(bitmapPixels, 0, 0);
+            bitmapContext.clearRect(0, 0, COLS, COLS);
+            bitmapContext.filter = "blur(1.1px)";
+            bitmapContext.drawImage(raw, 0, 0);
+            bitmapContext.filter = "none";
             bitmapOf = { crowd: c, grid: c.gridVersion, threshold };
           }
           heatContext.setTransform(ratio * scale, 0, 0, ratio * scale, ratio * origin.x, ratio * origin.y);
-          heatContext.imageSmoothingEnabled = false; // keep the small squares crisp
-          heatContext.globalAlpha = showPeople ? 0.55 : 0.65;
+          heatContext.imageSmoothingEnabled = true;
+          heatContext.imageSmoothingQuality = "high";
+          heatContext.globalAlpha = showPeople ? 0.7 : 1;
           heatContext.drawImage(bitmap, 0, 0, COLS * CELL, COLS * CELL);
           heatContext.globalAlpha = 1;
         }
@@ -149,17 +163,23 @@ export default function CrowdLayer(props: Props) {
           const ox = ratio * origin.x;
           const oy = ratio * origin.y;
           const side = Math.max(1, Math.round(Math.max(1.8, 1.1 / scale) * k));
-          const half = side / 2;
-          const color = showHeat || theme === "dark" ? WHITE : INK;
+          const dark = theme === "dark";
+          const color = dark ? WHITE : INK;
+          const signal = dark ? SIGNAL_DARK : SIGNAL_LIGHT;
           const { x, y, here } = c;
-          for (let i = 0; i < x.length; i++) {
-            if (!here[i]) continue;
-            const left = (x[i] * k + ox - half) | 0;
-            const top = (y[i] * k + oy - half) | 0;
-            if (left < 0 || top < 0 || left + side > width || top + side > height) continue;
-            for (let row = top; row < top + side; row++) {
-              const start = row * width + left;
-              dotPixels.fill(color, start, start + side);
+          // Carriers last, so a green point is never hidden under a white one.
+          for (let pass = 0; pass < 2; pass++) {
+            for (let i = 0; i < x.length; i++) {
+              if (!here[i] || (i % 6 === 0) !== (pass === 1)) continue;
+              const s = side;
+              const left = (x[i] * k + ox - s / 2) | 0;
+              const top = (y[i] * k + oy - s / 2) | 0;
+              if (left < 0 || top < 0 || left + s > width || top + s > height) continue;
+              const fill = pass ? signal : color;
+              for (let row = top; row < top + s; row++) {
+                const start = row * width + left;
+                dotPixels.fill(fill, start, start + s);
+              }
             }
           }
           dotContext.putImageData(dots, 0, 0);

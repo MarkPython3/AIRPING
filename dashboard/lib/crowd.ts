@@ -115,23 +115,47 @@ export function rankZones(grid: Float32Array, threshold: number): ZoneReading[] 
   }).sort((a, b) => b.perSquare - a.perSquare);
 }
 
-const STOPS = [
-  [37, 99, 235], // blue
-  [6, 182, 212], // cyan
-  [34, 197, 94], // green
-  [250, 204, 21], // yellow
-  [249, 115, 22], // orange
-  [220, 38, 38], // red
+// Density as light over the dark plan: nothing where it is empty, a faint cool haze, brighter
+// white as it fills, signal green near capacity, then amber and the danger red at and past
+// the crowded threshold. Alpha rises with it, so quiet areas leave the plan readable.
+const STOPS: [number, number, number, number][] = [
+  [120, 128, 140, 0],
+  [150, 160, 172, 40],
+  [205, 212, 220, 74],
+  [79, 215, 135, 110],
+  [255, 184, 77, 150],
+  [255, 92, 72, 190],
+];
+const LIGHT_STOPS: [number, number, number, number][] = [
+  [90, 96, 104, 0],
+  [90, 96, 104, 36],
+  [60, 64, 70, 64],
+  [19, 137, 74, 100],
+  [214, 132, 20, 140],
+  [196, 50, 31, 180],
 ];
 
-/** Blue (empty) → red (at or above the crowded threshold). */
+/** Where each stop sits, as a share of the crowded threshold: amber only close to it, red at it. */
+const AT = [0, 0.18, 0.5, 0.78, 0.93, 1];
+
+function ramp(stops: [number, number, number, number][], perSquare: number, threshold: number) {
+  const raw = perSquare / ((MAX_PER_SQUARE * threshold) / 100);
+  const fill = Math.min(1, Number.isFinite(raw) ? Math.max(0, raw) : 0);
+  let i = 0;
+  while (i < AT.length - 2 && fill > AT[i + 1]) i++;
+  const k = (fill - AT[i]) / (AT[i + 1] - AT[i]);
+  return stops[i].map((v, c) => Math.round(v + (stops[i + 1][c] - v) * k)) as [number, number, number, number];
+}
+
+/** Heatmap colour with alpha for one square: clear (empty) to danger red (at the crowded threshold). */
+export function heatRgba(perSquare: number, threshold: number, light = false) {
+  return ramp(light ? LIGHT_STOPS : STOPS, perSquare, threshold);
+}
+
+/** Opaque version, for swatches. */
 export function heatRgb(perSquare: number, threshold: number): [number, number, number] {
-  const fill = perSquare / ((MAX_PER_SQUARE * threshold) / 100);
-  const t = Math.min(1, Number.isFinite(fill) ? Math.max(0, fill) : 0) * (STOPS.length - 1);
-  const i = Math.min(STOPS.length - 2, Math.floor(t));
-  const k = t - i;
-  const mix = (c: number) => Math.round(STOPS[i][c] + (STOPS[i + 1][c] - STOPS[i][c]) * k);
-  return [mix(0), mix(1), mix(2)];
+  const [r, g, b] = ramp(STOPS, perSquare, threshold);
+  return [r, g, b];
 }
 
 export const heatColor = (perSquare: number, threshold: number) =>

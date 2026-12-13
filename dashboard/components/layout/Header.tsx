@@ -17,11 +17,13 @@ interface Props {
   speed: SimSpeed;
   showHeat: boolean;
   showPeople: boolean;
+  showMesh: boolean;
   theme: Theme;
   onToggle: () => void;
   onSpeed: (speed: SimSpeed) => void;
   onHeat: () => void;
   onPeople: () => void;
+  onMesh: () => void;
   onTheme: () => void;
   relay: "connecting" | "live" | "offline";
   lastEventAt: number | null;
@@ -123,6 +125,8 @@ function SimSheet(props: Props) {
         <span className="flex gap-0.5 rounded-[10px] bg-fill p-0.5">
           <Segment on={props.showHeat} onClick={props.onHeat} title="Heatmap (H)">Heatmap</Segment>
           <Segment on={props.showPeople} onClick={props.onPeople} title="People (P)">People</Segment>
+      <Segment on={props.showMesh} onClick={props.onMesh} title="Mesh traffic (M)">Mesh</Segment>
+          <Segment on={props.showMesh} onClick={props.onMesh} title="Mesh traffic (M)">Mesh</Segment>
         </span>
       </div>
       <div className={row}>
@@ -165,6 +169,7 @@ function SimControls(props: Props) {
       <span className="mx-0.5 h-5 w-px bg-line" aria-hidden />
       <Segment on={props.showHeat} onClick={props.onHeat} title="Heatmap (H)">Heatmap</Segment>
       <Segment on={props.showPeople} onClick={props.onPeople} title="People (P)">People</Segment>
+      <Segment on={props.showMesh} onClick={props.onMesh} title="Mesh traffic (M)">Mesh</Segment>
       <span className="mx-0.5 h-5 w-px bg-line" aria-hidden />
       <button
         type="button"

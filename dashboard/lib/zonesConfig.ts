@@ -3,6 +3,8 @@
 // The names are our reading of the site map, which has no legend: edit them freely.
 
 export const MAP_IMAGE = "/beachplease-2026.png";
+/** The same plan restyled as a night map (scripts/night-map.py): same pixels, same coordinates. */
+export const MAP_IMAGE_DARK = "/map-dark.webp";
 export const MAP_SIZE = 1254; // the image is square
 export const CELL = 7; // side of one heatmap square, in map pixels
 export const PEOPLE_PER_PIXEL = 0.15; // people per map pixel² when an area is 100% full

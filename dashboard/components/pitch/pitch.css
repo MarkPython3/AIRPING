@@ -103,17 +103,22 @@
     radial-gradient(ellipse 58% 50% at 50% 63%, rgb(0 0 0 / .93), rgb(0 0 0 / .75) 60%, transparent),
     linear-gradient(180deg, rgb(0 0 0 / .7) 0%, rgb(0 0 0 / .25) 40%, rgb(0 0 0 / .3) 80%, rgb(0 0 0 / .8) 100%);
 }
-.pitch-photo-messages img { object-position: 60% 50%; }
+.pitch-photo-messages img, .pitch-photo-messages video { object-position: 60% 50%; }
 .pitch-photo-messages::after {
   background: linear-gradient(90deg, #000 0%, rgb(0 0 0 / .86) 30%, rgb(0 0 0 / .3) 54%, rgb(0 0 0 / .1) 100%), linear-gradient(0deg, rgb(0 0 0 / .6), transparent 30%);
 }
 /* Mirrored on wide screens (the transform flips the scrim too: its dark edge lands on the right,
    under the copy), so the raised phone glows just beside the recreated SOS screen. */
-.pitch-photo-sos img { object-position: 100% 50%; }
+.pitch-photo-sos img, .pitch-photo-sos video { object-position: 100% 50%; }
 .pitch-photo-sos::after {
   background: linear-gradient(90deg, #000 0%, rgb(0 0 0 / .92) 43%, rgb(0 0 0 / .42) 52%, rgb(0 0 0 / .1) 100%), linear-gradient(0deg, rgb(0 0 0 / .6), transparent 30%);
 }
-.pitch-photo-organizers img { object-position: 50% 40%; }
+/* Mirrored like the SOS scene: the medics walk in beside the phone, the dark crowd sits under the copy. */
+.pitch-photo-help img, .pitch-photo-help video { object-position: 70% 40%; }
+.pitch-photo-help::after {
+  background: linear-gradient(90deg, #000 0%, rgb(0 0 0 / .9) 40%, rgb(0 0 0 / .4) 56%, rgb(0 0 0 / .15) 100%), linear-gradient(0deg, rgb(0 0 0 / .65), transparent 32%);
+}
+.pitch-photo-organizers img, .pitch-photo-organizers video { object-position: 50% 40%; }
 .pitch-photo-organizers::after {
   background: linear-gradient(180deg, #000 0%, rgb(0 0 0 / .82) 25%, rgb(0 0 0 / .35) 55%, rgb(0 0 0 / .6) 100%);
 }
@@ -362,7 +367,7 @@
 }
 /* Measured on the capture (1600x1000): banner y 56-120, pin centre 655,529, Send help 1449,68 135x40. */
 .pitch-console-frame-0 { left: .4%; top: 5.4%; width: 99.2%; height: 6.8%; }
-.pitch-console-frame-1 { left: 37.8%; top: 48.1%; width: 6.25%; height: 9.6%; border-radius: 50%; }
+.pitch-console-frame-1 { left: 50.9%; top: 39.3%; width: 6.25%; height: 9.6%; border-radius: 50%; }
 .pitch-console-frame-2 { left: 90.2%; top: 6.2%; width: 9.2%; height: 5.2%; border-radius: 999px; }
 .pitch-console figcaption { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .pitch-console-focus { display: flex; gap: clamp(10px, 1.6vw, 26px); color: #6e6e73; }
@@ -460,15 +465,16 @@
   .pitch-copy[data-id="sos"] .pitch-try-link { display: none; }
   .pitch-nav-cta { height: 32px !important; padding: 0 14px !important; font-size: 13px !important; }
   .pitch-film-frame { left: 43%; }
-  .pitch-photo::after, .pitch-photo-sos::after, .pitch-photo-messages::after, .pitch-photo-organizers::after, .pitch-photo-film::after {
+  .pitch-photo::after, .pitch-photo-sos::after, .pitch-photo-messages::after, .pitch-photo-organizers::after, .pitch-photo-help::after, .pitch-photo-film::after {
     background: linear-gradient(180deg, #000 0%, rgb(0 0 0 / .9) 26%, rgb(0 0 0 / .5) 52%, rgb(0 0 0 / .45) 80%, rgb(0 0 0 / .85) 100%);
   }
   .pitch-photo-film[data-scene="connected"]::after {
     background: linear-gradient(180deg, rgb(0 0 0 / .7) 0%, rgb(0 0 0 / .88) 30%, rgb(0 0 0 / .8) 70%, rgb(0 0 0 / .6) 100%);
   }
-  .pitch-photo-film img { object-position: 50% 100%; }
-  .pitch-photo-sos img { object-position: 50% 60%; }
-  .pitch-photo-messages img { object-position: 48% 50%; }
+  .pitch-photo-film img, .pitch-photo-film video { object-position: 50% 100%; }
+  .pitch-photo-sos img, .pitch-photo-sos video { object-position: 50% 60%; }
+  .pitch-photo-help img, .pitch-photo-help video { object-position: 50% 70%; }
+  .pitch-photo-messages img, .pitch-photo-messages video { object-position: 48% 50%; }
   .pitch-film:after { background: linear-gradient(180deg, #000b 8%, #000a 40%, transparent 63%, #000 100%); }
 
   .pitch-copy, .pitch-copy-hero, .pitch-copy-left, .pitch-copy-right {

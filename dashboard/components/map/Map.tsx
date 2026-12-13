@@ -5,14 +5,15 @@
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { Maximize2 } from "lucide-react";
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ImageOverlay, MapContainer, Pane, Rectangle, Tooltip, useMap } from "react-leaflet";
 import SimulatedBadge from "@/components/layout/SimulatedBadge";
 import type { ZoneReading } from "@/lib/crowd";
 import type { Crowd } from "@/lib/simulation";
 import type { Theme } from "@/lib/useTheme";
-import { MAP_IMAGE, toLatLng, ZONES, type Zone, type ZoneId } from "@/lib/zonesConfig";
+import { FIRST_AID, MAP_IMAGE, MAP_IMAGE_DARK, toLatLng, ZONES, type Zone, type ZoneId } from "@/lib/zonesConfig";
 import CrowdLayer from "./CrowdLayer";
+import MeshLayer from "./MeshLayer";
 import { calm, FIT_EVENT, fitSite, SITE_BOUNDS } from "./view";
 
 interface Props {
@@ -21,6 +22,10 @@ interface Props {
   threshold: number;
   showHeat: boolean;
   showPeople: boolean;
+  /** Animated phone-to-phone message traffic. */
+  showMesh: boolean;
+  /** Open alerts in map pixels: each sends its SOS chain toward Festival HQ. */
+  sosSpots?: { x: number; y: number }[];
   theme: Theme;
   selectedId: ZoneId | null;
   onSelect: (id: ZoneId) => void;
@@ -116,6 +121,8 @@ function FitButton() {
 export default function FestivalMap(props: Props) {
   const { readings, selectedId, onSelect, overlay } = props;
   const selectedZone = ZONES.find((z) => z.id === selectedId);
+  const [rate, setRate] = useState(0);
+  const dark = props.theme === "dark";
   return (
     <section className={`relative isolate h-full overflow-hidden ${props.dim ? "incident-mode" : ""}`}>
       <MapContainer
@@ -130,7 +137,9 @@ export default function FestivalMap(props: Props) {
         attributionControl={false}
       >
         <Pane name="site" style={{ zIndex: 200 }}>
-          <ImageOverlay url={MAP_IMAGE} bounds={SITE_BOUNDS} className="site-map" />
+          {/* Dark: the plan redrawn as a night map (walkways lit, buildings graphite). Light: the original, greyed. */}
+          <ImageOverlay key={props.theme} url={dark ? MAP_IMAGE_DARK : MAP_IMAGE} bounds={SITE_BOUNDS}
+            className={dark ? "site-map site-map-night" : "site-map"} />
         </Pane>
         <CrowdLayer
           crowd={props.crowd}
@@ -139,6 +148,15 @@ export default function FestivalMap(props: Props) {
           showPeople={props.showPeople}
           theme={props.theme}
           dim={!!props.dim}
+        />
+        <MeshLayer
+          crowd={props.crowd}
+          show={props.showMesh}
+          theme={props.theme}
+          dim={!!props.dim}
+          sos={props.sosSpots ?? []}
+          hq={FIRST_AID}
+          onRate={setRate}
         />
         {/* Invisible zones: hover for the name, click to select. */}
         {readings.map(({ zone, percent }) => (
@@ -168,13 +186,25 @@ export default function FestivalMap(props: Props) {
       <div className="material pointer-events-none absolute left-3 top-3 z-[1000] rounded-full min-[1360px]:hidden">
         <SimulatedBadge />
       </div>
-      {props.showHeat && (
-        <div className="material pointer-events-none absolute bottom-4 left-4 z-[1000] w-40 rounded-xl px-3 py-2 text-[11px]">
-          <div className="heat-scale h-1.5 rounded-full" />
-          <div className="mt-1 flex justify-between text-mute">
-            <span>Empty</span>
-            <span>Crowded</span>
-          </div>
+      {(props.showHeat || props.showMesh) && (
+        <div className="map-legend material pointer-events-none absolute bottom-4 left-4 z-[1000] rounded-xl px-3 py-2.5 text-[11px]">
+          {props.showHeat && (
+            <div className="w-40">
+              <div className="heat-scale h-1.5 rounded-full" />
+              <div className="mt-1 flex justify-between text-mute">
+                <span>Quiet</span>
+                <span>Crowded</span>
+              </div>
+            </div>
+          )}
+          {props.showMesh && (
+            <div className={`flex items-center gap-2 ${props.showHeat ? "mt-2 border-t border-line pt-2" : ""}`}>
+              <span className="mesh-swatch" aria-hidden><i /><i /><i /></span>
+              <span className="text-mute">
+                <span className="font-mono tabular-nums text-ink">{rate.toLocaleString("en-US")}</span> hops/min
+              </span>
+            </div>
+          )}
         </div>
       )}
     </section>

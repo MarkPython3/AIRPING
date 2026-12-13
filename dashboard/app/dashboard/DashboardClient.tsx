@@ -42,6 +42,7 @@ export default function DashboardPage() {
   const [threshold, setThreshold] = useState(75);
   const [showHeat, setShowHeat] = useState(true);
   const [showPeople, setShowPeople] = useState(true);
+  const [showMesh, setShowMesh] = useState(true);
   const [selectedId, setSelectedId] = useState<ZoneId | null>(null);
   const [selectedSosId, setSelectedSosId] = useState<string | null>(null);
   // Counts presses of the banner's Show button, so each press moves the map even if the alert is already open.
@@ -53,6 +54,10 @@ export default function DashboardPage() {
   const open = useMemo(() => sos.incidents.filter(isActive), [sos.incidents]);
   const openIds = useMemo(() => open.map((item) => item.id), [open]);
   const spots = useAlertSpots(openIds, sim.crowd, snapshot);
+  const meshSpots = useMemo(
+    () => openIds.map((id) => spots[id]).filter((s): s is NonNullable<typeof s> => !!s),
+    [openIds, spots],
+  );
   const selectedSos = sos.incidents.find((item) => item.id === selectedSosId) ?? null;
   // Phone order: incidents above the map while any alert is open, and still while the card of one
   // that just closed is on screen, so resolving or a stop doesn't drop the card below the map.
@@ -126,6 +131,7 @@ export default function DashboardPage() {
         setRunning((r) => !r);
       } else if (key === "h") setShowHeat((v) => !v);
       else if (key === "p") setShowPeople((v) => !v);
+      else if (key === "m") setShowMesh((v) => !v);
       else if (key === "t") toggleTheme();
       else if (key === "f") {
         setSelectedId(null);
@@ -155,11 +161,13 @@ export default function DashboardPage() {
         speed={sim.speed}
         showHeat={showHeat}
         showPeople={showPeople}
+        showMesh={showMesh}
         theme={theme}
         onToggle={() => setRunning((r) => !r)}
         onSpeed={setSpeed}
         onHeat={() => setShowHeat((v) => !v)}
         onPeople={() => setShowPeople((v) => !v)}
+        onMesh={() => setShowMesh((v) => !v)}
         onTheme={toggleTheme}
         relay={sos.relay}
         lastEventAt={sos.lastEventAt}
@@ -205,6 +213,8 @@ export default function DashboardPage() {
               threshold={threshold}
               showHeat={showHeat}
               showPeople={showPeople}
+              showMesh={showMesh}
+              sosSpots={meshSpots}
               theme={theme}
               selectedId={selectedId}
               onSelect={selectZone}

@@ -51,60 +51,85 @@ function Opening({ position, reduced, armed }: { position: number; reduced: bool
 }
 
 /**
- * Night photography behind the scenes that carry the story (Higgsfield stills, monochrome
- * with the one mint accent). Each layer cross-fades with its scene, like the opening film,
- * and carries its own scrim so the copy over it stays AA-legible. Nothing is fetched until
- * the scene is near; the film only plays while it is on screen.
+ * Night footage behind the scenes that carry the story (Higgsfield, monochrome with the one
+ * mint accent). Each layer cross-fades with its scene, like the opening film, and carries its
+ * own scrim so the copy over it stays AA-legible. A layer's still is fetched only when the
+ * scene is near; its loop is mounted only when the scene is closer still, and plays only while
+ * the scene is the one on screen, so at most one or two decoders ever run.
  */
-type Photo = { id: SceneId; src?: string; portrait?: string; film?: boolean; max: number; flip?: boolean };
+type Photo = {
+  id: SceneId; src: string; portrait?: string;
+  /** Six-second ping-pong loops, mp4/h264, from the same frame as the still (its poster). */
+  loop?: string; portraitLoop?: string;
+  max: number; flip?: boolean;
+};
 const PHOTOS: Photo[] = [
-  { id: "network", film: true, portrait: `${photo}/crowd-mesh-portrait.webp`, max: .85 },
-  { id: "messages", src: `${photo}/relay-hands.webp`, max: .8 },
-  { id: "sos", src: `${photo}/sos-hand.webp`, portrait: `${photo}/sos-hand-portrait.webp`, max: .85, flip: true },
-  { id: "organizers", src: `${photo}/hq-tent.webp`, max: .75 },
-  { id: "connected", film: true, portrait: `${photo}/crowd-mesh-portrait.webp`, max: .9 },
+  { id: "network", src: `${photo}/crowd-mesh-loop-poster.webp`, loop: `${photo}/crowd-mesh-loop.mp4`,
+    portrait: `${photo}/crowd-mesh-portrait.webp`, max: .85 },
+  { id: "messages", src: `${photo}/relay-hands.webp`, loop: `${photo}/relay-hands-loop.mp4`, max: .8 },
+  { id: "sos", src: `${photo}/sos-hand.webp`, loop: `${photo}/sos-hand-loop.mp4`,
+    portrait: `${photo}/sos-hand-portrait.webp`, portraitLoop: `${photo}/sos-hand-portrait-loop.mp4`, max: .85, flip: true },
+  { id: "organizers", src: `${photo}/hq-tent.webp`, loop: `${photo}/hq-tent-loop.mp4`, max: .75 },
+  { id: "help", src: `${photo}/medics.webp`, loop: `${photo}/medics-loop.mp4`,
+    portrait: `${photo}/medics-portrait.webp`, portraitLoop: `${photo}/medics-portrait-loop.mp4`, max: .8, flip: true },
+  { id: "connected", src: `${photo}/crowd-mesh-loop-poster.webp`, loop: `${photo}/crowd-mesh-loop.mp4`,
+    portrait: `${photo}/crowd-mesh-portrait.webp`, max: .9 },
 ];
-const FILM_SCENES = PHOTOS.filter((p) => p.film).map((p) => sceneIndex(p.id));
+/** The two crowd scenes share one layer, so the film runs on without a cut between them. */
+const SHARED: SceneId[] = ["network", "connected"];
+const SHARED_SCENES = SHARED.map(sceneIndex);
 const NEAR = 1.25;
-/** The film (1 MB) waits until the juror is under a scene away, so the hero loads alone. */
-const FILM_NEAR = .8;
+/** A loop (about 1 MB) waits until the juror is under a scene away, so the hero loads alone. */
+const LOOP_NEAR = .8;
 
 /** 1 on the scene, 0 a little more than half a scene away: neighbours dip through black. */
 const weightAt = (position: number, index: number) => clamp(1 - Math.abs(position - index) * 1.7);
 
-function Film({ weight, narrow, onScreen }: { weight: number; narrow: boolean; onScreen: boolean }) {
+function Loop({ src, poster, playing }: { src: string; poster: string; playing: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
-  const playing = weight > .01 && onScreen;
   useEffect(() => {
     const v = video.current;
     if (!v) return;
     if (playing) v.play().catch(() => { /* autoplay refused: the poster stays */ });
     else v.pause();
-  }, [playing]);
-  if (narrow) return <img src={`${photo}/crowd-mesh-portrait.webp`} alt="" decoding="async" />;
+  }, [playing, src]);
   return (
-    <video ref={video} muted loop playsInline autoPlay preload="metadata" poster={`${photo}/crowd-mesh-loop-poster.webp`}
+    <video key={src} ref={video} muted loop playsInline autoPlay={playing} preload="metadata" poster={poster}
       disablePictureInPicture disableRemotePlayback tabIndex={-1}>
-      <source src={`${photo}/crowd-mesh-loop.mp4`} type="video/mp4" />
+      <source src={src} type="video/mp4" />
     </video>
   );
+}
+
+function Layer({ p, narrow, weight, near, onScreen }: {
+  p: Photo; narrow: boolean; weight: number; near: boolean; onScreen: boolean;
+}) {
+  const still = narrow && p.portrait ? p.portrait : p.src;
+  const loop = narrow ? p.portraitLoop : p.loop;
+  // Each loop's poster is its own first frame, so the hand-off from still to film never jumps.
+  if (loop && near) return <Loop src={loop} poster={loop.replace(/\.mp4$/, "-poster.webp")} playing={weight > .01 && onScreen} />;
+  return <img src={still} alt="" decoding="async" />;
 }
 
 function Backdrops({ position, narrow, onScreen }: { position: number; narrow: boolean | null; onScreen: boolean }) {
   // Scenes the juror has come near keep their picture, so scrolling back never re-fetches.
   const primed = useRef(new Set<SceneId>());
-  const filmWeight = Math.max(...FILM_SCENES.map((i) => weightAt(position, i)));
-  // Never in the server HTML: until the client knows the screen size, it can't pick film or still.
-  const filmNear = narrow !== null && FILM_SCENES.some((i) => Math.abs(position - i) < FILM_NEAR);
+  // Never in the server HTML: until the client knows the screen size, it can't pick a still or a loop.
+  if (narrow === null) return null;
+  const current = scenes[Math.min(lastChapter, Math.round(position))].id;
+  const shared = PHOTOS.find((p) => p.id === (SHARED.includes(current) ? current : "network"))!;
+  const sharedWeight = Math.max(...SHARED_SCENES.map((i) => weightAt(position, i)));
+  const sharedNear = SHARED_SCENES.some((i) => Math.abs(position - i) < LOOP_NEAR);
+  if (SHARED_SCENES.some((i) => Math.abs(position - i) < NEAR)) primed.current.add("network");
   return (
     <>
-      <div className="pitch-photo pitch-photo-film" data-scene={scenes[Math.min(lastChapter, Math.round(position))].id}
-        style={{ opacity: filmWeight * (PHOTOS.find((p) => p.id === scenes[Math.min(lastChapter, Math.round(position))].id)?.max ?? .85), visibility: filmWeight > 0 ? "visible" : "hidden",
-          transform: `scale(${1.015 + (1 - filmWeight) * .035})` }}>
-        {/* Mounted only near its scenes, so its decoder is released everywhere else. */}
-        {filmNear && <Film weight={filmWeight} narrow={!!narrow} onScreen={onScreen} />}
+      <div className="pitch-photo pitch-photo-film" data-scene={current}
+        style={{ opacity: sharedWeight * shared.max, visibility: sharedWeight > 0 ? "visible" : "hidden",
+          transform: `scale(${1.015 + (1 - sharedWeight) * .035})` }}>
+        {primed.current.has("network") &&
+          <Layer p={shared} narrow={narrow} weight={sharedWeight} near={sharedNear} onScreen={onScreen} />}
       </div>
-      {PHOTOS.filter((p) => !p.film).map((p) => {
+      {PHOTOS.filter((p) => !SHARED.includes(p.id)).map((p) => {
         const index = sceneIndex(p.id);
         if (Math.abs(position - index) < NEAR) primed.current.add(p.id);
         const weight = weightAt(position, index);
@@ -114,10 +139,7 @@ function Backdrops({ position, narrow, onScreen }: { position: number; narrow: b
             style={{ opacity: weight * p.max, visibility: weight > 0 ? "visible" : "hidden",
               transform: `scale(${p.flip && !narrow ? -scale : scale}, ${scale})` }}>
             {primed.current.has(p.id) && (
-              <picture>
-                {p.portrait && <source media="(max-width: 649px)" srcSet={p.portrait} />}
-                <img src={p.src} alt="" decoding="async" />
-              </picture>
+              <Layer p={p} narrow={narrow} weight={weight} near={Math.abs(position - index) < LOOP_NEAR} onScreen={onScreen} />
             )}
           </div>
         );
@@ -186,7 +208,7 @@ function Product({ id, local, emphasis, inline = false }: { id: SceneId; local: 
           </div>
           <div className="pitch-console-image">
             <div className="pitch-console-shot">
-              <img src={art + "/dashboard.webp"} alt="" width="1600" height="1000" decoding="async" />
+              <img src={photo + "/dashboard.webp"} alt="" width="1600" height="1000" decoding="async" />
               {!inline && [0, 1, 2].map((frame) => (
                 <span key={frame} className={`pitch-console-frame pitch-console-frame-${frame}`} style={{ opacity: selected === frame ? 1 : 0 }} />
               ))}
@@ -434,7 +456,7 @@ export default function Pitch({ downloadUrl, apkSize = "15 MB" }: { downloadUrl:
     if (!nearConsole) return;
     const img = new Image();
     img.decoding = "async";
-    img.src = `${art}/dashboard.webp`;
+    img.src = `${photo}/dashboard.webp`;
   }, [nearConsole]);
   const togglePause = () => {
     const next = !paused;

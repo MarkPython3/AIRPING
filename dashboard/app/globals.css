@@ -154,7 +154,48 @@ body {
 }
 
 .heat-scale {
-  background: linear-gradient(to right, #2563eb, #06b6d4, #22c55e, #facc15, #f97316, #dc2626);
+  background: linear-gradient(to right, rgb(150 160 172 / .25), rgb(205 212 220 / .6) 30%, #4fd787 58%, #ffb84d 80%, #ff5c48);
+}
+:root[data-theme="light"] .heat-scale {
+  background: linear-gradient(to right, rgb(90 96 104 / .2), rgb(60 64 70 / .55) 30%, #13894a 58%, #d68414 80%, #c4321f);
+}
+/* Night plan: already drawn dark, so no filter on top. */
+.site-map.site-map-night {
+  filter: none;
+}
+/* Legend swatch for mesh traffic: three phones and the hops between them. */
+.mesh-swatch {
+  position: relative;
+  display: inline-flex;
+  width: 34px;
+  height: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.mesh-swatch::before {
+  content: "";
+  position: absolute;
+  inset: 3.5px 3px auto;
+  height: 1px;
+  background: var(--signal);
+  opacity: .6;
+}
+.mesh-swatch i {
+  position: relative;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--signal);
+}
+.mesh-swatch i:nth-child(2) {
+  animation: mesh-hop 1.4s ease-in-out infinite;
+}
+@keyframes mesh-hop {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(79 215 135 / .5); }
+  50% { box-shadow: 0 0 0 4px rgb(79 215 135 / 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mesh-swatch i:nth-child(2) { animation: none; }
 }
 
 /* SOS pin on the map: a red core with a white rim and "!" glyph. A new alert sends out

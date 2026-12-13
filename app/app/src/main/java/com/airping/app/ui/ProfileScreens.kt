@@ -1,6 +1,19 @@
 package com.airping.app.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.airping.app.R
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -49,6 +62,7 @@ internal fun ProfileSetup(save: (String) -> Unit, storageError: String?, openSos
     LaunchedEffect(Unit) { shown.animateTo(1f, tween(1100, easing = LinearEasing)) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val room = maxHeight
+        if (Air.colors.dark) WelcomeBackdrop()
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 32.dp)
         ) {
@@ -83,6 +97,48 @@ internal fun ProfileSetup(save: (String) -> Unit, storageError: String?, openSos
                 QuietButton("Emergency SOS", openSos)
             }
         }
+    }
+}
+
+/**
+ * A night crowd seen from above, every phone a point of light joined into a mesh (Higgsfield
+ * still, the same one the pitch uses). It fades in under the staged rise and drifts very
+ * slowly, so the first screen already shows what the app does. The scrim keeps the name and
+ * the field fully legible; the system animator scale (Remove animations) stills the drift.
+ */
+@Composable
+private fun WelcomeBackdrop() {
+    val drift = rememberInfiniteTransition(label = "welcome drift")
+    val scale by drift.animateFloat(
+        initialValue = 1.04f,
+        targetValue = 1.14f,
+        animationSpec = infiniteRepeatable(tween(26_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "welcome scale"
+    )
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(1800, easing = FastOutSlowInEasing)) }
+    Box(Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(R.drawable.welcome_crowd),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = BiasAlignment(0f, 0.7f),
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                alpha = appear.value * 0.8f
+            }
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.35f),
+                    0.4f to Color.Black.copy(alpha = 0.15f),
+                    0.62f to Color.Black.copy(alpha = 0.72f),
+                    1f to Color.Black
+                )
+            )
+        )
     }
 }
 
