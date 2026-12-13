@@ -15,12 +15,14 @@ interface Props {
   /** Medics' route for an alert, when it can be worked out. */
   planFor: (id: string) => ResponsePlan | undefined;
   onAction: (item: SosIncident, action: string) => void;
+  /** The alert whose incident card is open: its action lives there, so the banner skips it. */
+  cardOpenId?: string | null;
   enabled: boolean;
   /** Id of the alert whose update is waiting for the relay's echo. */
   waitingId: string | null;
 }
 
-export default function AlertBanner({ incidents, spots, onShow, planFor, onAction, enabled, waitingId }: Props) {
+export default function AlertBanner({ incidents, spots, onShow, planFor, onAction, enabled, waitingId, cardOpenId }: Props) {
   const now = useNow();
   // The loud state wins: an alert nobody has acted on comes before one already being handled.
   const fresh = incidents.filter((item) => item.status === "BACKEND_RECEIVED");
@@ -50,13 +52,15 @@ export default function AlertBanner({ incidents, spots, onShow, planFor, onActio
           {others > 0 && <span className="text-mute"> · {others} more open</span>}
         </button>
         <span className="ml-auto shrink-0 font-mono tabular-nums text-mute" aria-hidden>{elapsed}</span>
-        <ActionButton
-          sos={latest}
-          enabled={enabled}
-          waiting={waitingId === latest.id}
-          onAction={onAction}
-          className="max-lg:hidden h-8 rounded-full px-3.5 text-[13px]"
-        />
+        {cardOpenId !== latest.id && (
+          <ActionButton
+            sos={latest}
+            enabled={enabled}
+            waiting={waitingId === latest.id}
+            onAction={onAction}
+            className="max-lg:hidden h-8 rounded-full px-3.5 text-[13px]"
+          />
+        )}
       </div>
     );
   }
@@ -97,14 +101,17 @@ export default function AlertBanner({ incidents, spots, onShow, planFor, onActio
           <MapPin className="h-4 w-4" aria-hidden />
           <span className="max-sm:hidden">Show on map</span>
         </button>
-        <ActionButton
-          sos={latest}
-          enabled={enabled}
-          waiting={waitingId === latest.id}
-          onAction={onAction}
-          tone="white"
-          className="max-lg:hidden h-10 rounded-full px-5 text-[15px]"
-        />
+        {/* One primary button on screen: with this alert's card open, the card holds it. */}
+        {cardOpenId !== latest.id && (
+          <ActionButton
+            sos={latest}
+            enabled={enabled}
+            waiting={waitingId === latest.id}
+            onAction={onAction}
+            tone="white"
+            className="max-lg:hidden h-10 rounded-full px-5 text-[15px]"
+          />
+        )}
       </div>
     </div>
   );
