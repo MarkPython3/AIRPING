@@ -381,7 +381,7 @@
 }
 /* Measured on the capture (1600x1000): banner y 56-120, pin centre 655,529, Send help 1449,68 135x40. */
 .pitch-console-frame-0 { left: .4%; top: 5.4%; width: 99.2%; height: 6.8%; }
-.pitch-console-frame-1 { left: 58.7%; top: 39.1%; width: 6.25%; height: 9.6%; border-radius: 50%; }
+.pitch-console-frame-1 { left: 41.4%; top: 49.0%; width: 6.25%; height: 9.6%; border-radius: 50%; }
 .pitch-console-frame-2 { left: 90.2%; top: 6.2%; width: 9.2%; height: 5.2%; border-radius: 999px; }
 .pitch-console figcaption { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .pitch-console-focus { display: flex; gap: clamp(10px, 1.6vw, 26px); color: #6e6e73; }
