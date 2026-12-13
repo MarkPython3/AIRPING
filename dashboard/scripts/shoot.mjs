@@ -27,7 +27,8 @@ async function open(path, viewport) {
     if (m.type() === "error" && !IGNORE.some((r) => r.test(m.text()))) report.problems.push(`${path} console: ${m.text().slice(0, 300)}`);
   });
   page.on("pageerror", (e) => report.problems.push(`${path} pageerror: ${String(e).slice(0, 300)}`));
-  page.on("requestfailed", (r) => { if (!IGNORE.some((x) => x.test(r.url()))) report.problems.push(`${path} requestfailed: ${r.url()} ${r.failure()?.errorText}`); });
+  // A loop unmounted as the page scrolls past its scene cancels its own download: not a fault.
+  page.on("requestfailed", (r) => { if (/\.mp4$/.test(r.url()) && r.failure()?.errorText === "net::ERR_ABORTED") return; if (!IGNORE.some((x) => x.test(r.url()))) report.problems.push(`${path} requestfailed: ${r.url()} ${r.failure()?.errorText}`); });
   page.on("response", (r) => { if (r.status() >= 400 && !IGNORE.some((x) => x.test(r.url()))) report.problems.push(`${path} HTTP ${r.status()}: ${r.url()}`); });
   // Never touch the live demo topic: ntfy is answered locally (an empty event stream, and
   // any POST is swallowed). The pitch "/" must not even try.

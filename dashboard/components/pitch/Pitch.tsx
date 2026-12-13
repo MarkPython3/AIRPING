@@ -65,18 +65,22 @@ type Photo = {
 };
 const PHOTOS: Photo[] = [
   { id: "network", src: `${photo}/crowd-mesh-loop-poster.webp`, loop: `${photo}/crowd-mesh-loop.mp4`,
-    portrait: `${photo}/crowd-mesh-portrait.webp`, max: .85 },
-  { id: "messages", src: `${photo}/relay-hands.webp`, loop: `${photo}/relay-hands-loop.mp4`, max: .8 },
+    portrait: `${photo}/crowd-mesh-portrait.webp`, portraitLoop: `${photo}/crowd-mesh-portrait-loop.mp4`, max: .85 },
+  { id: "messages", src: `${photo}/relay-hands.webp`, loop: `${photo}/relay-hands-loop.mp4`,
+    portrait: `${photo}/relay-hands-portrait.webp`, portraitLoop: `${photo}/relay-hands-portrait-loop.mp4`, max: .8 },
   { id: "sos", src: `${photo}/sos-hand.webp`, loop: `${photo}/sos-hand-loop.mp4`,
     portrait: `${photo}/sos-hand-portrait.webp`, portraitLoop: `${photo}/sos-hand-portrait-loop.mp4`, max: .85, flip: true },
-  { id: "organizers", src: `${photo}/hq-tent.webp`, loop: `${photo}/hq-tent-loop.mp4`, max: .75 },
+  { id: "organizers", src: `${photo}/hq-tent.webp`, loop: `${photo}/hq-tent-loop.mp4`,
+    portrait: `${photo}/hq-tent-portrait.webp`, portraitLoop: `${photo}/hq-tent-portrait-loop.mp4`, max: .75 },
   { id: "help", src: `${photo}/medics.webp`, loop: `${photo}/medics-loop.mp4`,
     portrait: `${photo}/medics-portrait.webp`, portraitLoop: `${photo}/medics-portrait-loop.mp4`, max: .8, flip: true },
   // The two closing ideas get quieter film, so the routing animation stays the subject.
-  { id: "next", src: `${photo}/find.webp`, loop: `${photo}/find-loop.mp4`, portrait: `${photo}/find-portrait.webp`, max: .7 },
-  { id: "why", src: `${photo}/why.webp`, loop: `${photo}/why-loop.mp4`, portrait: `${photo}/why-portrait.webp`, max: .75 },
+  { id: "next", src: `${photo}/find.webp`, loop: `${photo}/find-loop.mp4`, portrait: `${photo}/find-portrait.webp`,
+    portraitLoop: `${photo}/find-portrait-loop.mp4`, max: .7 },
+  { id: "why", src: `${photo}/why.webp`, loop: `${photo}/why-loop.mp4`, portrait: `${photo}/why-portrait.webp`,
+    portraitLoop: `${photo}/why-portrait-loop.mp4`, max: .75 },
   { id: "connected", src: `${photo}/crowd-mesh-loop-poster.webp`, loop: `${photo}/crowd-mesh-loop.mp4`,
-    portrait: `${photo}/crowd-mesh-portrait.webp`, max: .9 },
+    portrait: `${photo}/crowd-mesh-portrait.webp`, portraitLoop: `${photo}/crowd-mesh-portrait-loop.mp4`, max: .9 },
 ];
 /** The two crowd scenes share one layer, so the film runs on without a cut between them. */
 const SHARED: SceneId[] = ["network", "connected"];
@@ -316,7 +320,7 @@ export default function Pitch({ downloadUrl, apkSize = "15 MB" }: { downloadUrl:
   // "Pause motion": for jurors who are sensitive to motion but haven't set the OS preference.
   const [paused, setPaused] = useState(false);
   const reduced = systemReduced || paused;
-  // Phones get the portrait stills and no film; the film only runs while the stage is on screen.
+  // Phones get the portrait stills and portrait loops; film only runs while the stage is on screen.
   const [narrow, setNarrow] = useState<boolean | null>(null);
   const [onScreen, setOnScreen] = useState(true);
   const still = useRef(false);
